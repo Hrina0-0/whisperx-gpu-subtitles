@@ -7,6 +7,10 @@ Subtitle Edit 自带的 WhisperX 是官方 **CPU-only** 打包版（内置 `torc
 加 `--device cuda` 会在 VAD 阶段直接报 `AssertionError: Torch not compiled with CUDA enabled`。
 这个项目用同一套 WhisperX 代码 + CUDA 版 torch，直接跑你的显卡。
 
+> 本文所有耗时、滞后、命中率等数字均为**作者自测**：单台 Windows 11 + RTX 4070 Laptop 8GB，
+> 样本是日 / 韩 / 中 / 英的教程与解说类视频，未经第三方复现。换硬件、换语种、换成多人交叠、
+> 背景音乐重的影视对话素材，结果会不一样。
+
 ---
 
 ## 一、这个项目解决的核心问题

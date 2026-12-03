@@ -12,6 +12,40 @@
 
 模型和环境都只在 `asr/` 里；仓库不含任何翻译或硬字幕检测工具。
 
+## 定位
+
+1. **时间轴锚在 VAD 的发声点上，不锚在 Whisper 的注意力时间戳上。** 长静音之后重新起句，字幕最大滞后从 +4.61s 降到 +0.24s（自测，数字见下文）。
+2. **识别一次，排版无限次；改字不动时间戳。** 识别结果可以缓存成 `*.asr.json`，改断句宽度、改行数不必重跑 GPU；词级修正只换文字，时间戳一个不动。
+3. **它是 Subtitle Edit 的上游，不是替代品。** 产出的 SRT 拖进 Subtitle Edit 就能继续精修、翻译、导出。
+
+## 与 Subtitle Edit 的关系
+
+[Subtitle Edit](https://github.com/SubtitleEdit/subtitleedit)（MIT）5.x 已经是带 AI 转写的大工具箱，
+它的 Speech to text 里也内置了 WhisperX 引擎（Faster-Whisper + wav2vec2 词级对齐）。
+所以「能做词级对齐」不是本项目的差异点，差异在这几处：
+
+| 维度 | Subtitle Edit 5.x | 本项目 |
+|---|---|---|
+| 定位 | 编辑器 + 格式瑞士军刀 | 无人值守的出片生产线 |
+| 语音识别 | 有，GUI 菜单（Whisper.cpp / cuBLAS / Vulkan / Faster Whisper XXL / CTranslate2 / Const-me / OpenAI Whisper / WhisperX 等） | 有，纯命令行 |
+| 命令行无人值守 | `seconv` 是转换器（380+ 格式、OCR、翻译、offset / fps / fix-common-errors 等），能力清单里没有语音识别；语音识别入口是 GUI 菜单 | 丢一个清单进后台，跑完收 SRT |
+| 批量 | Batch mode（GUI 一次多文件，结果存视频旁） | 串行清单 + `--skip-existing` 断点续跑 + CPU / GPU 限速 |
+| 时间轴 | 引擎自带时间戳 + 通用后处理（用波形峰值调时间；质量报告标重叠 / 非语音行 / 重复行 / 稀疏文本） | 时间轴锚在 VAD 上，漂移自检（把「漂移」和「这段本来就没识别出字」分开报） |
+| 断句排版 | Merge short lines / Split long lines / Auto-balance / Beautify time codes / CPS 列（基于文本与时间码） | 在词级时间戳上按语种做（汉字词不从中间切、碎片按助词决定并入方向、说话时不断档） |
+| 人工精修 | 强：波形可视化、书签、Multiple Replace 规则可存盘 | 无界面；靠独立引擎交叉取证 + 词级规则表（时间戳零移动）+ 缓存 diff 回归 |
+| 格式 / OCR / 翻译 | 380+ 格式、多种 OCR 引擎、多种翻译后端 | 只有 srt / vtt / txt / tsv / json / aud，无 OCR、无翻译 |
+| 跨平台 | Windows / macOS / Linux 完整 | `asr/` 核心跨平台，`sub.ps1` / `cleanup.ps1` / `scripts/setup_env.ps1` 仅 Windows |
+
+注：Subtitle Edit 内置的 WhisperX 是 CPU-only 打包版（`asr/README.md` 开头记了实测现象：加 `--device cuda` 会在 VAD 阶段报 `Torch not compiled with CUDA enabled`）；本项目用同一套 WhisperX 代码 + CUDA 版 torch 直接跑显卡。
+
+结论：两者不是替代关系。本项目负责「把时间轴做对并批量出片」，Subtitle Edit 负责「人工精修、翻译、格式转换」。
+
+「Subtitle Edit 治不治长静音漂移」这一条，依据的是它公开文档里的后处理清单（未见针对长静音重锚的机制），不是官方明文否认。
+
+依据（2026-12 查阅）：[Speech to Text 文档](https://niksedk.github.io/subtitleedit-avalonia/features/speech-to-text.html)、
+[seconv 命令行文档](http://subtitleedit.github.io/subtitleedit/reference/command-line.html)、
+[GitHub 仓库](https://github.com/SubtitleEdit/subtitleedit)。
+
 ---
 
 ## 安装
@@ -37,7 +71,7 @@ asr/.venv/bin/python -m pip install -r requirements.txt
 asr/.venv/bin/python scripts/fetch_models.py --lang ja,zh,en,ko
 ```
 
-实测环境：Windows 11、Python 3.13.16、RTX 4070 Laptop 8GB、CUDA 12.8。
+自测环境：Windows 11、Python 3.13.16、RTX 4070 Laptop 8GB、CUDA 12.8。
 依赖版本按这个环境钉死，其中 `numpy 2.5.2` / `pandas 3.1.0` / `opencv-python 5.0.0.93`
 都比较新；换 Python 小版本装不上时，先放宽 `requirements.txt` 里对应的那一行。
 
@@ -113,7 +147,7 @@ cd <仓库根>\asr
 现在的做法是整条时间轴只认 VAD 语音区间，识别块在静音 ≥0.8s 处断开，
 块起点锚定发声点。
 
-实测（11 分 11 秒日语视频，17 处长静音）：
+自测（11 分 11 秒日语视频，17 处长静音）：
 
 | | 旧流程 | 新流程 |
 |---|---|---|
@@ -121,6 +155,9 @@ cd <仓库根>\asr
 | 滞后 > 1s 的点 | 多个 | **0 / 17** |
 
 顺带也比原来的流程快 1.4~1.6 倍。详细说明见 [`asr/README.md`](asr/README.md)。
+
+> **性能数据均为作者自测**：单台 Windows 11 + RTX 4070 Laptop 8GB，样本是日 / 韩 / 中 / 英的教程、解说类视频。
+> 没有第三方复现；换硬件、换语种、换成影视对话这类多人交叠、背景音乐重的素材，结果会不一样。
 
 ---
 
