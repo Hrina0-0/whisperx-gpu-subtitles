@@ -17,7 +17,6 @@
       - asr\.venv\        ASR 环境本体（含 torch CUDA 版）
       - asr\.venv\nltk_data\  词级对齐用的 punkt_tab
       - asr\models\       large-v3-turbo + 各语言 wav2vec2 对齐模型 + silero-vad
-      - tools\            硬字幕检测 / 翻译 / 拼装工具链
       - HF 缓存里的 faster-whisper-large-v3-turbo（SE 的 CPU 版 WhisperX 也能用同一份）
       - %USERPROFILE%\.cache\torch\hub\snakers4_silero-vad_master  Silero VAD
 #>

@@ -13,7 +13,7 @@ Usage:
 * --src is required on purpose: no machine specific path is baked in here.
 * The script is idempotent and never writes into --src.
 * --prune deletes files that are no longer part of the whitelist, but only
-  inside tools/, test/ and asr/models/silero-vad/.
+  inside test/ and asr/models/silero-vad/.
 """
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ ASR_FILES = [
     "asr/README.md",
 ]
 
-TOOLS_DIR = "tools"                      # every file, minus junk
+TEST_EXCLUDE = {"verify_batch.py"}       # needs tools/validate_srt.py, not published
 TEST_DIR = "test"                        # *.py only
 SILERO_DIR = "asr/models/silero-vad"     # vendored VAD, minus junk
 
@@ -61,7 +61,7 @@ def collect(src: Path) -> list[Path]:
             raise SystemExit("[error] missing source file: %s" % p)
         rel.append(Path(name))
 
-    for base, pattern in ((TOOLS_DIR, "*"), (SILERO_DIR, "**/*")):
+    for base, pattern in ((SILERO_DIR, "**/*"),):
         root = src / base
         if not root.is_dir():
             raise SystemExit("[error] missing source dir: %s" % root)
@@ -73,6 +73,8 @@ def collect(src: Path) -> list[Path]:
     if not tdir.is_dir():
         raise SystemExit("[error] missing source dir: %s" % tdir)
     for p in sorted(tdir.glob("*.py")):
+        if p.name in TEST_EXCLUDE:
+            continue
         rel.append(p.relative_to(src))
 
     return rel
@@ -121,7 +123,7 @@ def main() -> int:
     if args.prune:
         keep = {rel.as_posix() for rel in files} | REPO_OWNED
         removed = 0
-        for base in (TOOLS_DIR, TEST_DIR, SILERO_DIR):
+        for base in (TEST_DIR, SILERO_DIR):
             root = dst / base
             if not root.is_dir():
                 continue

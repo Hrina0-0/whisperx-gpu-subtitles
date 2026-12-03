@@ -239,7 +239,6 @@ D:\MiniMax\whisperx-gpu\
 │   ├── aligner.py                   批量 wav2vec2 强制对齐（自研，比 whisperx.align 快 6~7 倍）
 │   ├── subtitle_writer.py           字幕断句/排版/输出
 │   └── sub.ps1                      PowerShell 快捷入口
-├── tools\                        硬字幕检测 / 翻译 / 拼装工具链（另一个目录，见 tools\README.md）
 ├── test\                        开发期用的探针与对比脚本（日常不用管）
 │   ├── bench_vad.py             VAD 各后端的耗时 + 区间一致性
 │   ├── diag_align.py            对齐阶段逐窗口统计（查字幕缺点字）

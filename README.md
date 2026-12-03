@@ -1,16 +1,16 @@
 # 字幕工具箱
 
-两个互相独立的目录，处理两类完全不同的字幕来源：
+从**音频**里识别说话内容，产出带词级时间戳的 SRT 字幕。
 
-| | [`asr/`](asr/README.md) | [`tools/`](tools/README.md) |
-|---|---|---|
-| 干什么 | 从**音频**里识别说话内容 | 从**画面**里抠出烧录字幕并翻成中文 |
-| 适用 | 有人说话的视频 | 没声音、只有硬字幕的视频 |
-| 引擎 | ctranslate2 + wav2vec2 | 自写检测器 + Gemini 翻译 |
-| 环境 | `asr/.venv`（torch 2.8 + cu128） | 复用 `asr/.venv` 的 Python 与 ffmpeg |
-| 模型 | `asr/models/`（不在仓库里，按需下载，见下文） | 无（翻译走浏览器里的 Gemini） |
+| | [`asr/`](asr/README.md) |
+|---|---|
+| 干什么 | 从**音频**里识别说话内容 |
+| 适用 | 有人说话的视频 |
+| 引擎 | ctranslate2 + wav2vec2 |
+| 环境 | `asr/.venv`（torch 2.8 + cu128） |
+| 模型 | `asr/models/`（不在仓库里，按需下载，见下文） |
 
-两者**物理隔离**：模型和环境只在 `asr/` 里，`tools/` 只借用它的解释器和 ffmpeg。
+模型和环境都只在 `asr/` 里；仓库不含任何翻译或硬字幕检测工具。
 
 ---
 
@@ -57,14 +57,14 @@ asr/.venv/bin/python scripts/fetch_models.py --lang ja,zh,en,ko
 ## 平台限制
 
 - `asr/` 核心跨平台：进程优先级在 Windows 走 `SetPriorityClass`、其它系统走 `os.nice`；ffmpeg 由 `imageio_ffmpeg` 注入 PATH。
-- `asr/sub.ps1`、`cleanup.ps1`、`tools/*.ps1`、`scripts/setup_env.ps1` 只在 Windows 能跑（`tools/ui.ps1` 用 Win32 驱动 Chrome）。
-- `tools/` 整套是**作者本机专用**：它把截图贴进本机 Chrome 里的 Gemini 界面（`copybtn_tpl.png` / `xbtn_tpl.png` 是从这台机器屏幕上截下来的按钮模板），换机器大概率跑不通，这里只作为参考发布。
+- `asr/sub.ps1`、`cleanup.ps1`、`scripts/setup_env.ps1` 只在 Windows 能跑。
 
 ## 仓库里没有什么
 
 - 虚拟环境 `asr/.venv/`、模型 `asr/models/`（vendored silero-vad 除外）、HF 缓存 `asr/models/hf_cache/`
 - ASR 缓存 `asr_cache_*/`、调试与取证产物 `debug/`、临时音频 `tmp_audio/`
-- `test/` 只发布 `*.py` 探针脚本，不含基线数据（mp4 / png / srt / json）
+- `tools/`（硬字幕检测 + Gemini 翻译工具链）——依赖作者本机的 Chrome 与 Gemini 界面，已不再使用，不随仓库发布
+- `test/` 只发布 `*.py` 探针脚本，不含基线数据（mp4 / png / srt / json）；`test/verify_batch.py` 依赖 `tools/validate_srt.py`，因此也不发布
 - 任何日志
 
 ## 许可
@@ -124,36 +124,6 @@ cd <仓库根>\asr
 
 ---
 
-## tools/ —— 硬字幕检测与中文化
-
-四步流水线，每步都能单独跑（**仅限作者本机**，见上文「平台限制」）：
-
-```powershell
-cd <仓库根>
-
-# 1) 检测烧录字幕的时间段，切图
-.\asr\.venv\Scripts\python.exe .\tools\detect_subtitle.py `
-    --video "D:\视频.mp4" --band 486,541 --prefix w3
-
-# 2) 把切好的图发给你自己的 Chrome 里的 Gemini（一次最多 10 张）
-.\tools\gemini_batch.ps1 -InDir ".\work\crops" -Prefix w3
-
-# 3) 解析 Gemini 的回复
-.\asr\.venv\Scripts\python.exe .\tools\parse_gemini.py `
-    --input ".\work\gemini_raw.txt" -o ".\work\translations.json"
-
-# 4) 拼成 SRT 并自检
-.\asr\.venv\Scripts\python.exe .\tools\build_srt.py `
-    --segments ".\work\segments.json" --translations ".\work\translations.json" `
-    -o ".\视频_识别字幕.srt"
-.\asr\.venv\Scripts\python.exe .\tools\validate_srt.py ".\视频_识别字幕.srt"
-```
-
-翻译走**你本机 Chrome 里的 Gemini**（模型「Flash 高」），不调任何 API，
-不写提示词，图直接发。详细说明见 [`tools/README.md`](tools/README.md)。
-
----
-
 ## 目录
 
 ```
@@ -170,18 +140,6 @@ whisperx-gpu/
 │   ├── batch_run.py          批量串行入口
 │   ├── sub.ps1               一键调用
 │   └── README.md             详细文档
-├── tools/                    硬字幕检测 / 翻译 / 拼装工具链
-│   ├── detect_subtitle.py    烧录字幕时间段检测 + 切图
-│   ├── ui.ps1                Win32 界面自动化（驱动 Chrome、点复制按钮）
-│   ├── findcopy.py           在截图里定位 Gemini 回复的「复制」按钮
-│   ├── make_template.py      复制按钮模板的生成/校验
-│   ├── copybtn_tpl.png       复制按钮模板
-│   ├── gemini_batch.ps1      分批把图贴给 Gemini
-│   ├── gemini_runall.ps1     整条流水线串起来
-│   ├── parse_gemini.py       解析 Gemini 回复 → JSON
-│   ├── build_srt.py          JSON → SRT
-│   ├── validate_srt.py       SRT 自检
-│   └── README.md             详细文档
 ├── scripts/
 │   ├── setup_env.ps1         建 venv + 装依赖 + 下模型
 │   ├── fetch_models.py       按需下载模型
@@ -195,5 +153,5 @@ whisperx-gpu/
 └── README.md
 ```
 
-> 历史上的 `ocr/`（PP-OCR 硬字幕识别）已经移除：实测效果不佳且已不再使用，
-> 现在的硬字幕方案是「自写检测器切图 + Gemini 翻译」，不再做本地 OCR。
+> 历史上的 `ocr/`（PP-OCR 硬字幕识别）与 `tools/`（硬字幕检测 + Gemini 翻译）都已移除：
+> 前者实测效果不佳，后者依赖作者本机的 Chrome 与 Gemini 界面。仓库现在只做语音字幕。

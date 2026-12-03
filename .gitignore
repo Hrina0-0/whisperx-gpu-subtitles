@@ -25,3 +25,4 @@ test/*/
 
 # 本地密钥
 .env
+tools/
