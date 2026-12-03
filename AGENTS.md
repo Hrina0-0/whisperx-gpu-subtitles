@@ -5,8 +5,8 @@
 
 **你的任务**：下载 → 装环境 → 下模型 → 跑通第一支视频 → 验证 → 把结果报给用户。
 本文件是流程的唯一权威。仓库根目录 `README.md` 讲定位和原理，`asr/README.md` 讲细节，需要时再查。
-用户如果只想装环境、或只想下模型，仓库根目录另有 `PROMPT_INSTALL.md` / `PROMPT_MODELS.md`
-两份可以直接复制给 AI 的提示词；本文件覆盖同样的内容，并多了「跑通一支 + 验证 + 汇报」。
+仓库根目录的 `PROMPT.md` 是给用户的一键提示词：用户把那一整段复制给你，你照着做就行。
+本文件是完整操作手册，细节（参数表、报错处理、验证脚本）以本文件为准。
 
 用户多半不懂命令行。**你能自己跑的就自己跑**，不要把一长串命令甩给用户；
 跑不了就把卡在哪一步、缺什么、报错的原文说清楚。
@@ -216,8 +216,7 @@ asr/batch_run.py         批量串行入口
 asr/sub.ps1              一键调用（Windows）
 scripts/setup_env.ps1    建 venv + 装依赖 + 下模型（Windows）
 scripts/fetch_models.py  按需下载模型（只下必要文件）
-PROMPT_INSTALL.md       可复制给 AI 的提示词：只装环境
-PROMPT_MODELS.md        可复制给 AI 的提示词：按需下模型
+PROMPT.md               用户发给你的一键提示词（装环境 + 下模型 + 跑通 + 验证）
 test/*.py                验证与探针脚本（check_output / measure_restart_lag 等）
 cleanup.ps1              缓存清理（Windows）
 ```
