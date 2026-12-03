@@ -14,6 +14,10 @@ Usage:
 * The script is idempotent and never writes into --src.
 * --prune deletes files that are no longer part of the whitelist, but only
   inside test/ and asr/models/silero-vad/.
+* README.md and asr/README.md are repository owned: they carry the release
+  download path, the AI assistant instructions and the scrubbed hardware
+  details, so they are deliberately kept out of the whitelist and are never
+  overwritten by a sync.
 """
 from __future__ import annotations
 
@@ -21,7 +25,7 @@ import argparse
 import shutil
 from pathlib import Path
 
-ROOT_FILES = ["README.md", "cleanup.ps1"]
+ROOT_FILES = ["cleanup.ps1"]           # README.md is repo owned, see REPO_OWNED
 
 ASR_FILES = [
     "asr/transcribe.py",
@@ -31,15 +35,20 @@ ASR_FILES = [
     "asr/subtitle_writer.py",
     "asr/batch_run.py",
     "asr/sub.ps1",
-    "asr/README.md",
-]
+]                                      # asr/README.md is repo owned, see REPO_OWNED
 
 TEST_EXCLUDE = {"verify_batch.py"}       # needs tools/validate_srt.py, not published
 TEST_DIR = "test"                        # *.py only
 SILERO_DIR = "asr/models/silero-vad"     # vendored VAD, minus junk
 
 # Files that belong to the repository itself and are never copied or pruned.
-REPO_OWNED = {"asr/models/silero-vad/LICENSE"}
+# The two READMEs are edited in the repository (release download path, AI
+# assistant instructions, scrubbed hardware details) and must survive a sync.
+REPO_OWNED = {
+    "asr/models/silero-vad/LICENSE",
+    "README.md",
+    "asr/README.md",
+}
 
 JUNK_SUFFIXES = {".bak", ".pyc"}
 JUNK_DIR_NAMES = {"__pycache__"}
