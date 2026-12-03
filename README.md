@@ -12,6 +12,29 @@
 
 模型和环境都只在 `asr/` 里；仓库不含任何翻译或硬字幕检测工具。
 
+## 下载
+
+- **Releases（推荐）**：<https://github.com/Hrina0-0/whisperx-gpu-subtitles/releases/latest> → 页面下方 `Source code (zip)`，解压到任意目录即可
+- 或者 `git clone https://github.com/Hrina0-0/whisperx-gpu-subtitles.git`
+- 仓库里**只有代码和文档**：没有虚拟环境、没有模型。解压后要跑一次 `scripts/setup_env.ps1`（或 `scripts/fetch_models.py`）才会把环境和模型装上
+
+## 让 AI 助手替你装（推荐）
+
+这个项目是命令行工具。如果你不想自己敲命令，**把下面这段话直接发给你的 AI 助手**
+（MiniMax Code、Claude Code、Cursor、Codex 等只要能跑终端的都行），
+它会自己下载、装环境、下模型、跑通第一支视频，再把结果和抽查情况告诉你：
+
+```text
+请帮我把 https://github.com/Hrina0-0/whisperx-gpu-subtitles 下载到这台电脑上并装好，
+全程按仓库根目录的 AGENTS.md 做（那份文档就是写给 AI 助手看的）。
+装完用我下面给的视频跑一支字幕，把 SRT 的完整路径、识别出的语种、条数，
+以及你抽查的几条字幕时间点告诉我。一次只跑一个任务，不要并行。
+我的视频路径是：<在这里写你的视频完整路径>
+```
+
+仓库根目录的 [`AGENTS.md`](AGENTS.md) 就是给 AI 助手看的操作手册：先查环境、再装、跑通一支并验证、
+常见报错怎么处理、以及哪些事不要做（不要并行、不要提交模型和虚拟环境、不要覆盖用户自己的字幕文件）。
+
 ## 定位
 
 1. **时间轴锚在 VAD 的发声点上，不锚在 Whisper 的注意力时间戳上。** 长静音之后重新起句，字幕最大滞后从 +4.61s 降到 +0.24s（自测，数字见下文）。
@@ -71,9 +94,30 @@ asr/.venv/bin/python -m pip install -r requirements.txt
 asr/.venv/bin/python scripts/fetch_models.py --lang ja,zh,en,ko
 ```
 
-自测环境：Windows 11、Python 3.13.16、RTX 4070 Laptop 8GB、CUDA 12.8。
+作者测过的配置：Windows 10/11、Python 3.13、CUDA 12.8、8GB 显存的 NVIDIA 显卡（选型建议见下一节）。
 依赖版本按这个环境钉死，其中 `numpy 2.5.2` / `pandas 3.1.0` / `opencv-python 5.0.0.93`
 都比较新；换 Python 小版本装不上时，先放宽 `requirements.txt` 里对应的那一行。
+
+## 配置建议与运行时占用
+
+| 项目 | 建议 | 说明 |
+|---|---|---|
+| 显卡 | NVIDIA，显存 ≥ 8GB，CUDA 12.x | 识别和对齐都在 GPU 上跑。显存更小：把 `--align-batch-seconds` 从 10 调到 5，或用 `--align-device cpu` 把对齐放到 CPU（慢很多） |
+| 内存 | 建议 16GB 以上 | 更低的配置没有测过 |
+| 磁盘 | 空闲 ≥ 20GB | venv 约 5.5GB、识别模型约 1.5GB、每种语言的对齐模型 0.4–2.8GB |
+| 系统 | Windows 10 / 11 | `asr/` 核心跨平台，但 `asr/sub.ps1`、`cleanup.ps1`、`scripts/setup_env.ps1` 只在 Windows 能跑；Linux / macOS 要手动建 venv 并直接调 `asr/transcribe.py` |
+| Python | 3.13（实测） | 3.11 / 3.12 没有测过；装不上就放宽 `requirements.txt` 里对应那一行 |
+
+运行时占用（数字来自作者在 8GB 显存档机器上的自测，换硬件会变，仅供参考）：
+
+- **显存**：识别和对齐都吃显存。对齐按音频总秒数分批（`--align-batch-seconds`，建议 10）；
+  wav2vec2-large 的注意力是 O(T²)，一批塞 40 秒音频会吃到 7–8GB，8GB 的卡直接 OOM。
+  代码每处理几个窗口就把显存缓存块还给驱动，稳在 1–2GB。
+- **CPU**：`--cpu-threads 4`（默认就是 4）封顶线程数，同时设 `OMP_NUM_THREADS` / `MKL_NUM_THREADS`；
+  再加 `--priority below`（默认也是 below）降进程优先级，不会抢你正在用的程序。
+- **GPU 占空**：`--gpu-duty 0.7` 每干完一块歇一会儿，把显卡余量留给同时在跑的程序；默认 `1.0` 是不限速。
+- **磁盘 IO**：只有首次加载模型时读盘重，之后主要是写 SRT 和 `*.asr.json` 缓存。
+- **一次只跑一个**：批量走 `asr/batch_run.py` 串行，不要开多个进程。
 
 ## 模型按需下载
 
@@ -120,7 +164,7 @@ asr/.venv/bin/python scripts/fetch_models.py --lang ja,zh,en,ko
 | 线程数封顶 | `--cpu-threads 4`，并设 `OMP_NUM_THREADS` / `MKL_NUM_THREADS` |
 | 进程降优先级 | `--priority below`（`BELOW_NORMAL_PRIORITY_CLASS`） |
 | GPU 占空率封顶 | `--gpu-duty 0.7`：每干完一块歇一会儿，把显卡余量留给用户同时在跑的程序 |
-| 对齐分批调小 | `--align-batch-seconds 10`（默认 16）。wav2vec2-large 的注意力是 O(T²)，一批塞 40 秒音频会把 8GB 显存撑爆；用户开着 Ableton 时显存本来就被占着，每批都 OOM 再拆两半重试，对齐能从 48 秒拖成 10 分钟 |
+| 对齐分批调小 | `--align-batch-seconds 10`（默认 16）。wav2vec2-large 的注意力是 O(T²)，一批塞 40 秒音频会把 8GB 显存撑爆；机器上同时开着别的吃显存的程序时更紧，每批都 OOM 再拆两半重试，对齐能从 48 秒拖成 10 分钟 |
 | 长任务期间不做别的重活 | 诊断、抽帧、对照实验都等主任务跑完再做 |
 
 > 踩过的坑：跑批量的时候顺手起了一个"对照实验"的 CPU 识别进程，
@@ -156,7 +200,7 @@ cd <仓库根>\asr
 
 顺带也比原来的流程快 1.4~1.6 倍。详细说明见 [`asr/README.md`](asr/README.md)。
 
-> **性能数据均为作者自测**：单台 Windows 11 + RTX 4070 Laptop 8GB，样本是日 / 韩 / 中 / 英的教程、解说类视频。
+> **性能数据均为作者自测**：单台 Windows 10/11 机器 + 8GB 显存档的 NVIDIA 显卡，样本是日 / 韩 / 中 / 英的教程、解说类视频。
 > 没有第三方复现；换硬件、换语种、换成影视对话这类多人交叠、背景音乐重的素材，结果会不一样。
 
 ---
@@ -183,6 +227,7 @@ whisperx-gpu/
 │   └── sync_from_work.py     从工作目录同步白名单文件到本仓库
 ├── test/                     开发期用的探针与对比脚本（只有 *.py）
 ├── cleanup.ps1               缓存清理
+├── AGENTS.md                 给 AI 助手的操作手册（查环境、装、跑通、验证、别做什么）
 ├── requirements.txt          钉死的依赖版本
 ├── requirements-torch.txt    torch（cu128 专用 index）
 ├── THIRD_PARTY_NOTICES.md    依赖与模型许可

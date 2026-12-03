@@ -7,7 +7,7 @@ Subtitle Edit 自带的 WhisperX 是官方 **CPU-only** 打包版（内置 `torc
 加 `--device cuda` 会在 VAD 阶段直接报 `AssertionError: Torch not compiled with CUDA enabled`。
 这个项目用同一套 WhisperX 代码 + CUDA 版 torch，直接跑你的显卡。
 
-> 本文所有耗时、滞后、命中率等数字均为**作者自测**：单台 Windows 11 + RTX 4070 Laptop 8GB，
+> 本文所有耗时、滞后、命中率等数字均为**作者自测**：单台 Windows 10/11 机器 + 8GB 显存档的 NVIDIA 显卡，
 > 样本是日 / 韩 / 中 / 英的教程与解说类视频，未经第三方复现。换硬件、换语种、换成多人交叠、
 > 背景音乐重的影视对话素材，结果会不一样。
 
@@ -88,7 +88,7 @@ wav2vec2 强制对齐：窗口两端锚定在 VAD 的发声点上
 
 ## 二、性能
 
-同一个 4070 Laptop 显卡，同一批素材，**旧流程 vs 新流程**：
+同一台 8GB 显存档的机器，同一批素材，**旧流程 vs 新流程**：
 
 | 素材 | 阶段 | 旧 | 新 | 说明 |
 |---|---|---|---|---|
@@ -150,10 +150,10 @@ wav2vec2 强制对齐：窗口两端锚定在 VAD 的发声点上
 ## 三、快速开始
 
 ```powershell
-cd D:\MiniMax\whisperx-gpu\asr
+cd <仓库根>\asr
 
 # 日语（默认），输出 srt 到视频同目录，文件名 subtitle.srt
-.\sub.ps1 "D:\Pi-web\YouTubevideos\videos\1026\你的视频.mp4"
+.\sub.ps1 "D:\你的视频.mp4"
 
 # 不确定是什么语言就让它自己判（实测日语素材置信度 1.00）
 .\sub.ps1 "D:\视频.mp4" --lang auto
@@ -229,7 +229,7 @@ cd D:\MiniMax\whisperx-gpu\asr
 ## 四、目录结构
 
 ```
-D:\MiniMax\whisperx-gpu\
+<仓库根>\
 ├── asr\                         语音字幕子项目（本目录）
 │   ├── .venv\                   Python 3.13 虚拟环境（torch CUDA 版 + whisperx + ffmpeg）
 │   ├── models\                  所有模型（离线，不联网）
@@ -283,12 +283,12 @@ D:\MiniMax\whisperx-gpu\
 （字被挂到了别的时码上，字数检查完全查不出来）。所以每次改完流程都跑这三项：
 
 ```powershell
-$py = 'D:\MiniMax\whisperx-gpu\asr\.venv\Scripts\python.exe'
+$py = '<仓库根>\asr\.venv\Scripts\python.exe'
 $env:PYTHONIOENCODING = 'utf-8'
 # 1) 字有没有丢、有没有整条落在语音区间外
-& $py 'D:\MiniMax\whisperx-gpu\test\check_output.py' '<输出目录>'
+& $py '<仓库根>\test\check_output.py' '<输出目录>'
 # 2) 重新起句处字幕迟到了多少秒
-& $py 'D:\MiniMax\whisperx-gpu\test\measure_restart_lag.py' '<输出目录>'
+& $py '<仓库根>\test\measure_restart_lag.py' '<输出目录>'
 ```
 
 `check_output.py` 会报：字幕文字和 ASR 原文差了多少字（丢字 / 顺序错位），
