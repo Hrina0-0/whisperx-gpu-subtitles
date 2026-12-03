@@ -18,6 +18,42 @@
 - 或者 `git clone https://github.com/Hrina0-0/whisperx-gpu-subtitles.git`
 - 仓库里**只有代码和文档**：没有虚拟环境、没有模型。解压后要跑一次 `scripts/setup_env.ps1`（或 `scripts/fetch_models.py`）才会把环境和模型装上
 
+## 空间占用（先算清楚再下载）
+
+仓库本体很小（63 个文件，解压后约 6 MB，压缩包约 5 MB）。**真正占地方的是环境和模型**，
+下面都是实测数字（1 GB = 1024 MB）：
+
+| 项目 | 体积 | 说明 |
+|---|---|---|
+| 仓库本体（解压后） | 约 6 MB | 只有代码和文档 |
+| 虚拟环境 `asr/.venv/` | 约 5.4 GB | torch 2.8 + cu128 占大头，装一次就够 |
+| 识别模型 `large-v3-turbo` | 约 1.5 GB | **必下**，一份多语言通用 |
+| 对齐模型 · 英语 | 约 0.35 GB | 词级时间戳用，按语种各一份 |
+| 对齐模型 · 日语 / 中文 / 韩语 | 各约 1.2 GB | 同上；用不到的语言不用下 |
+| 随仓库的 `asr/models/silero-vad/` | 约 5.6 MB | 已经在仓库里，不用下 |
+
+**按你的需求算合计**（环境 + 模型）：
+
+| 你想做什么 | 要装 / 要下什么 | 合计 |
+|---|---|---|
+| 先把环境装好，模型以后再说 | venv | **约 5.4 GB** |
+| 只要粗略文本（跑的时候加 `--no-align`） | venv + 识别模型 | **约 6.9 GB** |
+| 一种语言 · 英语 | venv + 识别 + en | **约 7.3 GB** |
+| 一种语言 · 日 / 中 / 韩 | venv + 识别 + 该语种 | **约 8.1 GB** |
+| 两种语言 · 英语 + 日/中/韩之一 | venv + 识别 + 两份对齐 | **约 8.5 GB** |
+| 四种语言全下（ja + zh + en + ko） | venv + 识别 + 四份对齐 | **约 10.8 GB** |
+
+跑起来之后还会多出一点，都很小，不用提前规划：
+
+- `*.asr.json` 识别缓存：每支视频几十 KB 到几百 KB（90 秒样本实测 20 KB）。
+- `asr_cache_*/`：只有你用 `--dump-asr-dir` 存缓存时才有，量级同上。
+- **一个坑**：对齐模型如果没先用 `scripts/fetch_models.py` 落盘，`asr/aligner.py` 会自动下载一份到
+  `asr/models/hf_cache/`，等于同一份模型占两次（多 0.35–1.2 GB）。所以先下模型再跑。
+- 装依赖期间 pip 会把 wheel 先缓存下来，装完可以 `pip cache purge` 清掉。
+
+下一节「配置建议」里给的「空闲磁盘 ≥ 20GB」就是这么来的：四种语言全下约 10.8 GB，
+再留出安装时的临时占用和缓存余量。
+
 ## 让 AI 助手替你装（推荐）
 
 这个项目是命令行工具。如果你不想自己敲命令，**把下面这段话直接发给你的 AI 助手**
@@ -116,7 +152,7 @@ asr/.venv/bin/python scripts/fetch_models.py --lang ja,zh,en,ko
 |---|---|---|
 | 显卡 | NVIDIA，显存 ≥ 8GB，CUDA 12.x | 识别和对齐都在 GPU 上跑。显存更小：把 `--align-batch-seconds` 从 10 调到 5，或用 `--align-device cpu` 把对齐放到 CPU（慢很多） |
 | 内存 | 建议 16GB 以上 | 更低的配置没有测过 |
-| 磁盘 | 空闲 ≥ 20GB | venv 约 5.5GB、识别模型约 1.5GB、每种语言的对齐模型 0.36–1.22GB（ja / zh / en / ko 四种合计约 5.4GB） |
+| 磁盘 | 空闲 ≥ 20GB | venv 约 5.4GB、识别模型约 1.5GB、每种语言的对齐模型 0.35–1.2GB；四种语言全下合计约 10.8GB，明细见上面的「空间占用」 |
 | 系统 | Windows 10 / 11 | `asr/` 核心跨平台，但 `asr/sub.ps1`、`cleanup.ps1`、`scripts/setup_env.ps1` 只在 Windows 能跑；Linux / macOS 要手动建 venv 并直接调 `asr/transcribe.py` |
 | Python | 3.13（实测） | 3.11 / 3.12 没有测过；装不上就放宽 `requirements.txt` 里对应那一行 |
 
@@ -136,7 +172,7 @@ asr/.venv/bin/python scripts/fetch_models.py --lang ja,zh,en,ko
 | 目录 | 内容 | 体积 |
 |---|---|---|
 | `asr/models/large-v3-turbo/` | Whisper large-v3-turbo（CT2 格式），识别用 | 约 1.5 GB |
-| `asr/models/<模型名>/` | 该语言的 wav2vec2 CTC 对齐模型，一张 0.36–1.22 GB | 按 `--lang` |
+| `asr/models/<模型名>/` | 该语言的 wav2vec2 CTC 对齐模型，一张 0.35–1.19 GB | 按 `--lang` |
 | `asr/models/silero-vad/` | VAD 快路径，**随仓库发布**（vendored） | 5.7 MB |
 
 - 识别模型目录名**固定**为 `large-v3-turbo`：`asr/transcribe.py` 找不到就直接报错退出，不会自动下载。
@@ -145,7 +181,7 @@ asr/.venv/bin/python scripts/fetch_models.py --lang ja,zh,en,ko
 - 对齐模型的目录名取自 `asr/aligner.py` 里 `DEFAULT_ALIGN_MODEL_NAMES` 的仓库名；`en` 是 torchaudio 的 `WAV2VEC2_ASR_BASE_960H`，脚本会自动换成 `facebook/wav2vec2-base-960h` 去下载。
 - 脚本只下**真正会被加载的文件**：训练残留（`optimizer.pt` 等）、Flax / TensorFlow 权重、
   以及和 `model.safetensors` 重复的 `pytorch_model.bin` 都跳过。
-  默认四种语言的下载量因此从约 12.0 GB 降到约 5.4 GB（省约 6.6 GB）。
+  默认四种语言的**模型**下载量（不含 venv）因此从约 12.0 GB 降到约 5.4 GB（省约 6.6 GB）。
   精简后的文件集实测可用：英语对齐模型下 360 MB 之后，`asr/aligner.py` 能正常找到并加载它。
 
 ## 平台限制

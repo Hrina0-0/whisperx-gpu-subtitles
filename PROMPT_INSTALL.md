@@ -38,7 +38,7 @@ Release 页面的 `Source code (zip)`（<https://github.com/Hrina0-0/whisperx-gp
 | NVIDIA 显卡 + 驱动正常 | 装 GPU 版 torch（走 `requirements-torch.txt`，cu128 专用 index） |
 | 没有 NVIDIA 显卡 | 这个项目是为 CUDA 显卡写的。**先告诉用户**：可以装 CPU 版 torch 试，但会慢到不实用；用户明确接受再装，装完跑的时候加 `--align-device cpu` |
 | Python 不是 3.13 | 先按 3.13 试；某个包版本装不上再放宽 `requirements.txt` 里对应那一行——**复制一份到临时目录再改，不要改仓库里的文件** |
-| 磁盘空闲 < 20GB | 告诉用户缺多少（venv 约 5.5GB，模型另算），让用户决定清盘还是换目录 |
+| 磁盘空闲 < 20GB | 告诉用户缺多少（venv 约 5.4GB，模型另算；合计明细见 `README.md` 的「空间占用」），让用户决定清盘还是换目录 |
 | Linux / macOS | 完全可以装，命令见第 3 节；只是仓库自带的 `.ps1` 脚本不能用 |
 
 ### 2. 建虚拟环境（位置有讲究）

@@ -31,25 +31,25 @@
 
 | 用户要什么 | 下什么 | 体积 |
 |---|---|---|
-| 任何识别 | 识别模型 `large-v3-turbo`（**必下**） | 约 1.55 GB |
-| 词级时间戳（默认） | 再加**该语种**的对齐模型 | 每种 0.36–1.22 GB |
-| 只要粗略文本 | 只下识别模型，跑的时候加 `--no-align` | 约 1.55 GB |
+| 任何识别 | 识别模型 `large-v3-turbo`（**必下**） | 约 1547 MB |
+| 词级时间戳（默认） | 再加**该语种**的对齐模型 | 每种 360–1217 MB |
+| 只要粗略文本 | 只下识别模型，跑的时候加 `--no-align` | 约 1547 MB |
 | 要做多种语言 | 每加一种语言就多一份对齐模型 | 按需累加 |
 
 识别模型（目录名**必须**是 `large-v3-turbo`，`asr/transcribe.py` 找不到会直接报错退出，不会自动下载）：
 
 | HuggingFace 仓库 | 落盘目录 | 必要文件 | 体积 |
 |---|---|---|---|
-| `mobiuslabsgmbh/faster-whisper-large-v3-turbo` | `asr/models/large-v3-turbo/` | `model.bin` + `config.json` + `tokenizer.json` + `vocabulary.json` + `preprocessor_config.json` | 约 1.55 GB |
+| `mobiuslabsgmbh/faster-whisper-large-v3-turbo` | `asr/models/large-v3-turbo/` | `model.bin` + `config.json` + `tokenizer.json` + `vocabulary.json` + `preprocessor_config.json` | 约 1547 MB |
 
 对齐模型（目录名必须和下表一致，`asr/aligner.py` 按名字找；找不到会偷偷走 HuggingFace 自动下载，慢且落到 `asr/models/hf_cache`）：
 
 | 语种 | HuggingFace 仓库 | 落盘目录 | 必要体积 |
 |---|---|---|---|
-| `ja` | `jonatasgrosman/wav2vec2-large-xlsr-53-japanese` | `asr/models/wav2vec2-large-xlsr-53-japanese/` | 约 1.21 GB |
-| `zh` | `jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn` | `asr/models/wav2vec2-large-xlsr-53-chinese-zh-cn/` | 约 1.22 GB |
-| `ko` | `kresnik/wav2vec2-large-xlsr-korean` | `asr/models/wav2vec2-large-xlsr-korean/` | 约 1.21 GB |
-| `en` | `facebook/wav2vec2-base-960h` | `asr/models/WAV2VEC2_ASR_BASE_960H/`（注意是这个名字，不是仓库名） | 约 0.36 GB |
+| `ja` | `jonatasgrosman/wav2vec2-large-xlsr-53-japanese` | `asr/models/wav2vec2-large-xlsr-53-japanese/` | 约 1213 MB |
+| `zh` | `jonatasgrosman/wav2vec2-large-xlsr-53-chinese-zh-cn` | `asr/models/wav2vec2-large-xlsr-53-chinese-zh-cn/` | 约 1217 MB |
+| `ko` | `kresnik/wav2vec2-large-xlsr-korean` | `asr/models/wav2vec2-large-xlsr-korean/` | 约 1208 MB |
+| `en` | `facebook/wav2vec2-base-960h` | `asr/models/WAV2VEC2_ASR_BASE_960H/`（注意是这个名字，不是仓库名） | 约 360 MB |
 
 其它语言：`asr/aligner.py` 里的 `DEFAULT_ALIGN_MODEL_NAMES` 一共 24 种，目录名取仓库名最后一段；
 表里是 torchaudio bundle 名的（`en` 之外的 `VOXPOPULI_ASR_BASE_10K_*` 等）需要自己找对应 HuggingFace 仓库，
@@ -94,7 +94,8 @@
 | `tf_model.h5` | 英语 | 360 MB | TensorFlow 权重 |
 | `rng_state.pth` / `scaler.pt` / `scheduler.pt` / `training_args.bin` / `trainer_state.json` | 韩语等 | 几 MB | 训练残留 |
 
-四种语言全下：整仓库拉约 **12.0 GB**，按上面排除后约 **5.4 GB**。
+四种语言全下（**只是模型部分**）：整仓库拉约 **12.0 GB**，按上面排除后约 **5.4 GB**。
+再加上虚拟环境约 5.4 GB，合计约 **10.8 GB**；按需求算好的合计表在 `README.md` 的「空间占用」一节。
 
 ### 3. 验收（必须做，把结果报给用户）
 

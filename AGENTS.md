@@ -56,8 +56,9 @@ Get-PSDrive C | Select-Object Used,Free  # 空闲磁盘 ≥ 20GB
 - 一键下载：<https://github.com/Hrina0-0/whisperx-gpu-subtitles/releases/latest> → 页面下方 `Source code (zip)`，解压
 - 或者 `git clone https://github.com/Hrina0-0/whisperx-gpu-subtitles.git`
 
-仓库里**没有虚拟环境、没有模型**，必须自己装。**先告诉用户总下载量**（venv 约 5.5GB、识别模型约 1.5GB、
-每种语言的对齐模型 0.36–1.22GB；ja / zh / en / ko 四种合计约 5.4GB），不要闷头下完。
+仓库里**没有虚拟环境、没有模型**，必须自己装。**先告诉用户总下载量**（venv 约 5.4GB、识别模型约 1.5GB、
+每种语言的对齐模型 0.35–1.2GB；ja / zh / en / ko 四种对齐合计约 3.9GB，连识别模型约 5.4GB），
+不要闷头下完。按需求算好的合计表在 `README.md` 的「空间占用」一节，用户问「要占多少空间」就照那张表答。
 
 ```powershell
 # 在仓库根目录
