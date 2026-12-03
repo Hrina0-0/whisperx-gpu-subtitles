@@ -1,0 +1,27 @@
+# 运行环境与模型（体积大，仓库不收录；用 scripts/setup_env.ps1 + fetch_models.py 获取）
+asr/.venv/
+asr/models/*
+!asr/models/silero-vad/
+asr/models/hf_cache/
+
+# 运行产物与缓存
+asr_cache_*/
+debug/
+tmp_audio/
+work*/
+*.log
+*.err
+
+# 测试数据与媒体（test/ 只发布 *.py）
+test/*/
+*.mp4
+*.wav
+*.srt
+
+# Python
+**/__pycache__/
+*.pyc
+*.bak
+
+# 本地密钥
+.env

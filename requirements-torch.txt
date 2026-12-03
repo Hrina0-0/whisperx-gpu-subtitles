@@ -1,0 +1,12 @@
+# torch with CUDA 12.8 wheels.
+#
+#   pip install -r requirements-torch.txt
+#
+# The index below is the only source used for this file, so the +cu128 local
+# version never has to be spelled out (and never mixes with PyPI).
+# CPU-only machines: use --index-url https://download.pytorch.org/whl/cpu instead.
+--index-url https://download.pytorch.org/whl/cu128
+
+torch==2.8.0
+torchaudio==2.8.0
+torchvision==0.23.0
