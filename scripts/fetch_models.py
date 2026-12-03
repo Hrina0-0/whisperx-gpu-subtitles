@@ -20,6 +20,11 @@ asr/models/large-v3-turbo and exits with an error when it is missing; it never
 downloads anything by itself.  Alignment models behave differently: when the
 local directory is missing, asr/aligner.py falls back to an automatic
 HuggingFace download, which is slow and lands in asr/models/hf_cache.
+
+Only the files this workflow actually loads are fetched.  The upstream repos
+also carry training leftovers (optimizer.pt), Flax / TensorFlow weights and a
+duplicate pytorch_model.bin next to model.safetensors; skipping them saves
+about 6.6 GB on the default four-language install (12.0 GB -> 5.4 GB).
 """
 from __future__ import annotations
 
@@ -39,6 +44,20 @@ ASR_REPO = "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
 ASR_DIR = "large-v3-turbo"
 ASR_MARKER = "model.bin"
 ALIGN_MARKER = "config.json"
+
+# Files that live in the upstream repos but are never loaded by this workflow.
+IGNORE_PATTERNS = [
+    "optimizer.pt",          # training state (korean repo: 2.4 GB)
+    "flax_model.msgpack",    # Flax weights (japanese / chinese: 1.2 GB each)
+    "tf_model.h5",           # TensorFlow weights (english: 0.4 GB)
+    "*.msgpack",
+    "*.h5",
+    "rng_state.pth",
+    "scaler.pt",
+    "scheduler.pt",
+    "training_args.bin",
+    "trainer_state.json",
+]
 
 # DEFAULT_ALIGN_MODEL_NAMES in asr/aligner.py maps a few languages to a
 # torchaudio bundle name instead of a HuggingFace repo id.  The local directory
@@ -99,6 +118,28 @@ def plan(langs: list[str]) -> list[tuple[str, str, str, str, str]]:
     return items
 
 
+def ignore_patterns(repo: str) -> list[str]:
+    """Patterns to skip when downloading this repo.
+
+    Besides the fixed junk list, drop pytorch_model.bin when the repo also ships
+    model.safetensors: transformers prefers safetensors, so the .bin would be a
+    duplicate download (korean 1.2 GB, english 0.4 GB).
+    """
+    ignore = list(IGNORE_PATTERNS)
+    try:
+        from huggingface_hub import HfApi
+
+        if "model.safetensors" in HfApi().list_repo_files(repo):
+            ignore.append("pytorch_model.bin")
+    except Exception as exc:  # listing failed; keep going, just less efficient
+        print(
+            "[warn] could not list files of %s (%s); a duplicate "
+            "pytorch_model.bin may be fetched" % (repo, exc),
+            file=sys.stderr,
+        )
+    return ignore
+
+
 def ensure(repo: str, target: Path, marker: str, force: bool) -> None:
     rel = target.relative_to(ROOT).as_posix()
     if target.is_dir() and (target / marker).exists() and not force:
@@ -112,7 +153,8 @@ def ensure(repo: str, target: Path, marker: str, force: bool) -> None:
             "[error] huggingface_hub is not installed; run: pip install -r requirements.txt"
         )
     target.mkdir(parents=True, exist_ok=True)
-    snapshot_download(repo_id=repo, local_dir=str(target))
+    snapshot_download(repo_id=repo, local_dir=str(target),
+                      ignore_patterns=ignore_patterns(repo))
     if not (target / marker).exists():
         raise SystemExit("[error] %s missing after downloading %s" % (marker, repo))
 

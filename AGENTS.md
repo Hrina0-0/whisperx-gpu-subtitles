@@ -5,6 +5,8 @@
 
 **你的任务**：下载 → 装环境 → 下模型 → 跑通第一支视频 → 验证 → 把结果报给用户。
 本文件是流程的唯一权威。仓库根目录 `README.md` 讲定位和原理，`asr/README.md` 讲细节，需要时再查。
+用户如果只想装环境、或只想下模型，仓库根目录另有 `PROMPT_INSTALL.md` / `PROMPT_MODELS.md`
+两份可以直接复制给 AI 的提示词；本文件覆盖同样的内容，并多了「跑通一支 + 验证 + 汇报」。
 
 用户多半不懂命令行。**你能自己跑的就自己跑**，不要把一长串命令甩给用户；
 跑不了就把卡在哪一步、缺什么、报错的原文说清楚。
@@ -55,7 +57,7 @@ Get-PSDrive C | Select-Object Used,Free  # 空闲磁盘 ≥ 20GB
 - 或者 `git clone https://github.com/Hrina0-0/whisperx-gpu-subtitles.git`
 
 仓库里**没有虚拟环境、没有模型**，必须自己装。**先告诉用户总下载量**（venv 约 5.5GB、识别模型约 1.5GB、
-每种语言的对齐模型 0.4–2.8GB），不要闷头下完。
+每种语言的对齐模型 0.36–1.22GB；ja / zh / en / ko 四种合计约 5.4GB），不要闷头下完。
 
 ```powershell
 # 在仓库根目录
@@ -75,6 +77,11 @@ asr/.venv/bin/python scripts/fetch_models.py --lang ja,zh,en,ko
 
 - 网络慢：`python scripts/fetch_models.py --endpoint https://hf-mirror.com --lang <语种>`
 - 先看要下什么：`python scripts/fetch_models.py --list`；重下加 `--force`；只下识别模型加 `--asr-only`
+- `fetch_models.py` 只下真正会被加载的文件（跳过 `optimizer.pt`、`*.msgpack`、`*.h5`、训练状态文件；
+  仓库里有 `model.safetensors` 时不再下重复的 `pytorch_model.bin`），四种语言合计约 5.4 GB。
+  手动用 `huggingface-cli download` 时自己加同样的排除：
+  `--exclude "*.msgpack" "*.h5" "optimizer.pt" "rng_state.pth" "scaler.pt" "scheduler.pt" "training_args.bin" "trainer_state.json"`，
+  有 safetensors 再加 `--exclude "pytorch_model.bin"`
 - 识别模型目录名**必须**是 `asr/models/large-v3-turbo`，`asr/transcribe.py` 找不到就直接报错退出，不会自动下载
 - 依赖装不上（常见于 Python 小版本不同）：放宽 `requirements.txt` 里对应那一行的版本
 
@@ -207,7 +214,9 @@ asr/subtitle_writer.py   断句与输出
 asr/batch_run.py         批量串行入口
 asr/sub.ps1              一键调用（Windows）
 scripts/setup_env.ps1    建 venv + 装依赖 + 下模型（Windows）
-scripts/fetch_models.py  按需下载模型
+scripts/fetch_models.py  按需下载模型（只下必要文件）
+PROMPT_INSTALL.md       可复制给 AI 的提示词：只装环境
+PROMPT_MODELS.md        可复制给 AI 的提示词：按需下模型
 test/*.py                验证与探针脚本（check_output / measure_restart_lag 等）
 cleanup.ps1              缓存清理（Windows）
 ```

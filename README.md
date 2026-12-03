@@ -35,6 +35,14 @@
 仓库根目录的 [`AGENTS.md`](AGENTS.md) 就是给 AI 助手看的操作手册：先查环境、再装、跑通一支并验证、
 常见报错怎么处理、以及哪些事不要做（不要并行、不要提交模型和虚拟环境、不要覆盖用户自己的字幕文件）。
 
+只想让 AI 装环境、或只想让它按需下模型，仓库里另有两份**可以整份复制**给 AI 的提示词
+（写成提示词而不是只给脚本，是为了让 AI 先看清你这台机器的实际情况再动手，而不是照抄别人的环境）：
+
+| 把这个文件的全文复制给 AI | 它会做什么 |
+|---|---|
+| [`PROMPT_INSTALL.md`](PROMPT_INSTALL.md) | 探测系统 / Python / 显卡 / 磁盘，建 `asr/.venv`、按顺序装依赖、验收能不能用 |
+| [`PROMPT_MODELS.md`](PROMPT_MODELS.md) | 先问语种、要不要词级时间戳、磁盘够不够，再只下用得到的模型 |
+
 ## 定位
 
 1. **时间轴锚在 VAD 的发声点上，不锚在 Whisper 的注意力时间戳上。** 长静音之后重新起句，字幕最大滞后从 +4.61s 降到 +0.24s（自测，数字见下文）。
@@ -98,13 +106,17 @@ asr/.venv/bin/python scripts/fetch_models.py --lang ja,zh,en,ko
 依赖版本按这个环境钉死，其中 `numpy 2.5.2` / `pandas 3.1.0` / `opencv-python 5.0.0.93`
 都比较新；换 Python 小版本装不上时，先放宽 `requirements.txt` 里对应的那一行。
 
+不想自己敲命令，或者 `.ps1` 在你的系统上跑不通（Linux / macOS）：让 AI 助手照
+[`PROMPT_INSTALL.md`](PROMPT_INSTALL.md) 和 [`PROMPT_MODELS.md`](PROMPT_MODELS.md) 做——
+那两份提示词把上面这些步骤写成了「先探测、再决定、最后验收」，不依赖 Windows。
+
 ## 配置建议与运行时占用
 
 | 项目 | 建议 | 说明 |
 |---|---|---|
 | 显卡 | NVIDIA，显存 ≥ 8GB，CUDA 12.x | 识别和对齐都在 GPU 上跑。显存更小：把 `--align-batch-seconds` 从 10 调到 5，或用 `--align-device cpu` 把对齐放到 CPU（慢很多） |
 | 内存 | 建议 16GB 以上 | 更低的配置没有测过 |
-| 磁盘 | 空闲 ≥ 20GB | venv 约 5.5GB、识别模型约 1.5GB、每种语言的对齐模型 0.4–2.8GB |
+| 磁盘 | 空闲 ≥ 20GB | venv 约 5.5GB、识别模型约 1.5GB、每种语言的对齐模型 0.36–1.22GB（ja / zh / en / ko 四种合计约 5.4GB） |
 | 系统 | Windows 10 / 11 | `asr/` 核心跨平台，但 `asr/sub.ps1`、`cleanup.ps1`、`scripts/setup_env.ps1` 只在 Windows 能跑；Linux / macOS 要手动建 venv 并直接调 `asr/transcribe.py` |
 | Python | 3.13（实测） | 3.11 / 3.12 没有测过；装不上就放宽 `requirements.txt` 里对应那一行 |
 
@@ -124,13 +136,17 @@ asr/.venv/bin/python scripts/fetch_models.py --lang ja,zh,en,ko
 | 目录 | 内容 | 体积 |
 |---|---|---|
 | `asr/models/large-v3-turbo/` | Whisper large-v3-turbo（CT2 格式），识别用 | 约 1.5 GB |
-| `asr/models/<模型名>/` | 该语言的 wav2vec2 CTC 对齐模型，一张 0.4–2.8 GB | 按 `--lang` |
+| `asr/models/<模型名>/` | 该语言的 wav2vec2 CTC 对齐模型，一张 0.36–1.22 GB | 按 `--lang` |
 | `asr/models/silero-vad/` | VAD 快路径，**随仓库发布**（vendored） | 5.7 MB |
 
 - 识别模型目录名**固定**为 `large-v3-turbo`：`asr/transcribe.py` 找不到就直接报错退出，不会自动下载。
 - 对齐模型相反：本地缺了会走 HuggingFace 自动下载（落在 `asr/models/hf_cache/`），慢且不可控，所以建议先用 `fetch_models.py` 落盘。
 - `python scripts/fetch_models.py --list` 先看要下什么；`--endpoint https://hf-mirror.com` 换镜像；`--force` 重下。
 - 对齐模型的目录名取自 `asr/aligner.py` 里 `DEFAULT_ALIGN_MODEL_NAMES` 的仓库名；`en` 是 torchaudio 的 `WAV2VEC2_ASR_BASE_960H`，脚本会自动换成 `facebook/wav2vec2-base-960h` 去下载。
+- 脚本只下**真正会被加载的文件**：训练残留（`optimizer.pt` 等）、Flax / TensorFlow 权重、
+  以及和 `model.safetensors` 重复的 `pytorch_model.bin` 都跳过。
+  默认四种语言的下载量因此从约 12.0 GB 降到约 5.4 GB（省约 6.6 GB）。
+  精简后的文件集实测可用：英语对齐模型下 360 MB 之后，`asr/aligner.py` 能正常找到并加载它。
 
 ## 平台限制
 
@@ -228,6 +244,8 @@ whisperx-gpu/
 ├── test/                     开发期用的探针与对比脚本（只有 *.py）
 ├── cleanup.ps1               缓存清理
 ├── AGENTS.md                 给 AI 助手的操作手册（查环境、装、跑通、验证、别做什么）
+├── PROMPT_INSTALL.md         可整份复制给 AI 的提示词：只装环境
+├── PROMPT_MODELS.md          可整份复制给 AI 的提示词：按需下模型
 ├── requirements.txt          钉死的依赖版本
 ├── requirements-torch.txt    torch（cu128 专用 index）
 ├── THIRD_PARTY_NOTICES.md    依赖与模型许可
