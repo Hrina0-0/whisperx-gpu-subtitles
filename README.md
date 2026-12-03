@@ -1,5 +1,7 @@
 # 字幕工具箱
 
+> **English version: [README.en.md](README.en.md)**（本页是中文原文）
+
 从**音频**里识别说话内容，产出带词级时间戳的 SRT 字幕。
 
 | | [`asr/`](asr/README.md) |
@@ -20,7 +22,7 @@
 
 ## 空间占用（先算清楚再下载）
 
-仓库本体很小（62 个文件，解压后约 6 MB，压缩包约 5 MB）。**真正占地方的是环境和模型**，
+仓库本体很小（63 个文件，解压后约 6 MB，压缩包约 5 MB）。**真正占地方的是环境和模型**，
 下面都是实测数字（1 GB = 1024 MB）：
 
 | 项目 | 体积 | 说明 |
@@ -375,7 +377,8 @@ whisperx-gpu/
 ├── requirements-torch.txt    torch（cu128 专用 index）
 ├── THIRD_PARTY_NOTICES.md    依赖与模型许可
 ├── LICENSE
-└── README.md
+├── README.md                 中文 README（本文件）
+└── README.en.md              英文版 README
 ```
 
 > 历史上的 `ocr/`（PP-OCR 硬字幕识别）与 `tools/`（硬字幕检测 + Gemini 翻译）都已移除：
