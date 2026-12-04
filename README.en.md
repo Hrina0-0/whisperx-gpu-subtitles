@@ -14,7 +14,7 @@ Recognize speech from **audio** and produce SRT subtitles with word-level timest
 
 Models and the environment live only under `asr/`; the repository contains no translation or hard-subtitle detection tools.
 
-> Note: `AGENTS.md`, `PROMPT.md` and `asr/README.md` are written in Chinese. The prompt further down this page is the English version of `PROMPT.md`.
+> Note: `AGENTS.md`, `PROMPT.md`, `WORKFLOW.md` and `asr/README.md` are written in Chinese. The prompt further down this page is the English version of `PROMPT.md`.
 
 ## Download
 
@@ -24,7 +24,7 @@ Models and the environment live only under `asr/`; the repository contains no tr
 
 ## Disk space (work it out before you download)
 
-The repository itself is small (63 files, about 6 MB unpacked, about 5 MB as a zip). **The environment and the models are what take space**; every number below is measured (1 GB = 1024 MB):
+The repository itself is small (64 files, about 6 MB unpacked, about 5 MB as a zip). **The environment and the models are what take space**; every number below is measured (1 GB = 1024 MB):
 
 | Item | Size | Notes |
 |---|---|---|
@@ -57,7 +57,8 @@ That is where the "free disk >= 20 GB" in the next section comes from: all four 
 
 ## Let an AI assistant install it for you (recommended)
 
-This is a command-line tool. If you would rather not type commands, **copy the whole block below and send it to your AI assistant** (MiniMax Code, Claude Code, Cursor, Codex - anything that can run a terminal), then add the path to your video. It will download the repo, install the environment, fetch only the models you need, run your first video, verify the result and report back.
+This is a command-line tool. If you would rather not type commands, **copy the whole block below and send it to your AI assistant** (MiniMax Code, Claude Code, Cursor, Codex - anything that can run a terminal).
+It will ask you only two things: which directory to install into, and which video to process. It asks for your consent before installing the environment and the models, detects the spoken language from your video itself and then fetches only that one alignment model; before it starts processing it reads [`WORKFLOW.md`](WORKFLOW.md) (the processing workflow manual, Chinese) in the repository, stays silent while it works, and reports back once, after the result has been verified. It opens no windows in between.
 The same content is stored in [`PROMPT.md`](PROMPT.md) (Chinese) if you prefer to hand over a file.
 
 ```text
@@ -65,106 +66,147 @@ Please install and run this subtitle tool on my computer: https://github.com/Hri
 It is a command-line tool that turns a video with speech into an SRT subtitle file with word-level timestamps.
 
 I do not know the command line, so please do everything yourself and do not dump a long list of commands on me.
+This time I only want to answer two things: which directory to install into, and which video to process. Do not ask me anything else.
 If something really cannot be done, tell me exactly which step blocked you, what is missing, and the raw error text.
 
-### What you should do (in this order)
+### Procedure (follow it strictly, do not skip steps)
 
-1. Download: ask me which directory I want it in; do not use a system temp directory.
-   Use Source code (zip) from the Releases page (https://github.com/Hrina0-0/whisperx-gpu-subtitles/releases/latest) or git clone.
-2. Install the environment: first probe my OS, Python, whether an NVIDIA GPU is present, and free disk space, then decide how to install.
-   Create the virtual environment at <repo root>/asr/.venv.
-3. Fetch models: ask me which languages my videos are in, whether I want word-level timestamps, and how much disk I am willing to give, then download only what is needed.
-4. Run the first video: one task at a time, never in parallel.
-5. Verify and report: use the "tell me when you are done" format below.
+Step 0 - do nothing at all right now
+- Do not open any window, dialog or browser; do not open any GUI.
+- Do not download anything: no clone, no pip install, no models.
+- Read-only probes are fine (python --version, nvidia-smi, how much disk space is free), but do not write any file.
 
-### Ask me these three things first (ask if missing, never guess)
+Step 1 - ask me exactly one question: the install directory
+- Ask me: "Which directory do you want this tool installed in?" (you may suggest a default, e.g. D:\whisperx-gpu-subtitles)
+- Until I answer, do not download, install or write files.
+- Do not use a system temp directory.
 
-- The full path of the video. If the path does not exist, ask me; do not pick another video yourself.
-- The language. If I know it, use --lang ja|ko|zh|en; if not, use --lang auto.
-  Do not infer the language from the video title - titles and audio tracks often disagree.
-- The target subtitle file. If the same directory already contains a subtitle that I did not produce with this tool
-  (especially a file name containing "Chinese subtitles", "translation", "subtitles" and the like), stop and ask me,
-  or write to a different directory with --out. Never overwrite a subtitle I made myself.
+Step 2 - clone the repository into the directory I named
+- git clone https://github.com/Hrina0-0/whisperx-gpu-subtitles.git
+  (without git, unpack Source code (zip) from the Releases page:
+  https://github.com/Hrina0-0/whisperx-gpu-subtitles/releases/latest)
+- After cloning, read <repo root>/AGENTS.md first - that is the full operating manual written for you
+  (parameter tables, error handling, verification scripts). It is in Chinese.
+- Then remember that the repository root also contains WORKFLOW.md (the processing workflow manual):
+  **you must read it in full before you start processing any video**. The hard rules of the processing stage
+  (which entry point is the only one allowed, which parameters must not be touched, the acceptance criteria,
+  what the report must contain) are all in that file. It is in Chinese too.
+- In AGENTS.md, the "confirm three things before starting" items **language** and **target file** do not apply this time:
+  the language is detected automatically (--lang auto) and the output always goes to <repo root>\out\,
+  so nothing next to my video is touched. Everything else still follows AGENTS.md.
 
-### My machine may not qualify (tell me before you act)
+Step 3 - ask me for the video path
+- Ask me: "Which video should I process? Give me the full path (you can give several)."
+- If the path does not exist, tell me; do not pick a different video yourself.
+- Do not ask me for the language, and do not guess it from the video title - you will detect it from the audio.
+- If two videos have the same file name (in different directories), tell me now so we can agree on output names
+  and avoid overwriting each other later.
 
-- No NVIDIA GPU, or a broken driver: this tool is written for CUDA GPUs.
-  A CPU build can be tried, but it is too slow to be practical - install it only if I explicitly agree.
-- Less than 20 GB of free disk: tell me how much is missing and let me decide whether to clean up or pick another directory.
-- Python is not 3.13: try 3.13 first; if one package version will not install, copy requirements.txt to a temp directory and relax that line there.
-  Do not edit files inside the repository.
-- Linux / macOS: fully installable, but the .ps1 scripts in the repo cannot run - call <venv>/bin/python asr/transcribe.py directly instead.
-- Not enough VRAM: first lower --align-batch-seconds to 5; if that is still not enough use --align-device cpu, and tell me it will be noticeably slower.
+Step 4 - ask me whether to install (you must wait for my yes)
+- First run read-only probes: Python version, whether there is an NVIDIA GPU, how much disk space is free.
+- Then ask me only this one sentence (fill in the numbers from the actual situation):
+  "I will now install the environment and the models, which will take about 7.3-8.1 GB of disk space
+  (virtual environment about 5.4 GB + recognition model about 1.5 GB + one word-level forced-alignment model about 0.35-1.2 GB),
+  and the spoken language will be detected automatically. Do you agree?"
+- Also tell me how much disk space is free.
+- Also tell me one more thing (no answer needed): the language is detected from my video, and only the alignment model
+  for the detected language is downloaded; if detection fails, all four (Japanese / Chinese / English / Korean) are
+  downloaded instead, which is at most about 2.7 GB more.
+- Until I explicitly agree, do not install the environment and do not download models.
 
-### Disk space: report first, download after I agree
+Step 5 - install the environment and the recognition model, detect the language, then fetch only that one alignment model (after I agree)
+5.1 Environment only, no models (about 5.4 GB)
+- Windows (PowerShell 7): from the repository root run
+  .\scripts\setup_env.ps1 -SkipModels
+  It creates asr\.venv and installs the dependencies; -SkipModels tells it not to download models in this step.
+- Only Windows PowerShell 5.1, or Linux / macOS: .ps1 cannot be used, so install the environment manually
+  as described in AGENTS.md section 2:
+  python -m venv asr/.venv
+  asr/.venv/bin/python -m pip install -r requirements-torch.txt
+  asr/.venv/bin/python -m pip install -r requirements.txt
 
-| Item | Size |
-|---|---|
-| Repository (unpacked) | about 6 MB |
-| Virtual environment asr/.venv/ | about 5.4 GB |
-| Recognition model large-v3-turbo (required) | about 1.5 GB |
-| Alignment model - English | about 0.35 GB |
-| Alignment model - Japanese / Chinese / Korean | about 1.2 GB each |
+5.2 Recognition model only (about 1.5 GB)
+- <repo root>\asr\.venv\Scripts\python.exe scripts\fetch_models.py --asr-only
+  (Linux / macOS: asr/.venv/bin/python scripts/fetch_models.py --asr-only)
+- If the download is very slow, add --endpoint https://hf-mirror.com.
 
-Totals: environment only about 5.4 GB; rough text only (run with --no-align) about 6.9 GB;
-one language about 7.3-8.1 GB; two languages about 8.5 GB; all four about 10.8 GB.
-Before you start downloading, tell me the total download size and how much free disk I have.
+5.3 Detect the language from the first video (do not ask me)
+- First find ffmpeg (it ships with the environment):
+  & "<repo root>\asr\.venv\Scripts\python.exe" -c "import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())"
+- Cut 60 seconds of audio starting at about 1/3 of the first video (read the duration from the Duration line that ffmpeg -i prints; if that fails, start at 00:00:30):
+  & "<the ffmpeg.exe you found>" -ss <seconds at 1/3> -t 60 -i "<first video>" -vn -ac 1 -ar 16000 "<repo root>\out\_probe\probe.wav"
+- Run recognition on this short clip only to read the language (--no-align is mandatory here, the alignment model is not downloaded yet):
+  & "<repo root>\asr\.venv\Scripts\python.exe" "<repo root>\asr\transcribe.py" "<repo root>\out\_probe\probe.wav" --lang auto --no-align --out "<repo root>\out\_probe"
+- Read this line it prints: [asr] 自动识别语言：xx（0.xx） - xx is the language code.
+- This step only detects the language; the subtitles it produces are not the result. When done, delete <repo root>\out\_probe\ (you created that directory yourself).
+- If this clip does not yield a language (nothing recognized, or an error), try again at 1/2 and 2/3, at most 3 attempts.
+- If all 3 attempts fail: download all four alignment models instead (scripts\fetch_models.py --lang ja,zh,en,ko, about 2.7 GB more),
+  do not ask me, and say so in the final report.
 
-### The repository docs are authoritative
+5.4 Fetch only that one alignment model (about 0.35-1.2 GB)
+- <repo root>\asr\.venv\Scripts\python.exe scripts\fetch_models.py --lang <detected language>
+- If the detected language is not one of ja / zh / en / ko, fetch_models.py simply errors out.
+  In that case do not download any model; tell me "this video's language has no built-in alignment model",
+  and later produce rough subtitles with --no-align as described in WORKFLOW.md section 5.
 
-After downloading, read <repo root>/AGENTS.md first - it is the complete operating manual for you
-(environment checks, installation, the real parameter table, verification, common errors, what not to do).
-If this prompt and AGENTS.md disagree, AGENTS.md wins.
+5.5 Confirm these exist after installation
+- asr/.venv
+- asr/models/large-v3-turbo/model.bin (recognition model)
+- asr/models/<alignment model directory>/config.json (look the directory name up with scripts\fetch_models.py --list)
+- asr/models/silero-vad/hubconf.py (the VAD ships with the repository, no download needed)
+- You can run pip cache purge afterwards to clear the install cache.
 
-### Run the first video (parameters: see asr/transcribe.py --help)
+Step 6 - read the workflow manual first, then process silently (do not ask me anything in this step)
+- **Read <repo root>/WORKFLOW.md in full first**, then follow it. It holds the hard rules of the processing stage
+  and is more detailed than this prompt; it does not contradict the general instructions in AGENTS.md, and where the two
+  disagree during processing, WORKFLOW.md wins.
+- Run the command it gives in section 3: write the video paths into a list file (UTF-8, one full path per line,
+  lines starting with # are comments), run asr/batch_run.py serially, and keep all output in <repo root>\out\.
+- Run one job at a time, never in parallel; do not start other heavy work while the main job is running.
+- Do not report progress, do not ask questions, do not open windows. If something is missing, handle it yourself per AGENTS.md and WORKFLOW.md.
+- If one video fails: write down the raw error text, continue with the next one, and tell me everything at the end.
 
-Windows:
+Step 7 - verify (mandatory after processing; do not just report "done")
+- Run test\check_output.py and test\measure_restart_lag.py as described in WORKFLOW.md section 7,
+  **paste the complete raw output of both scripts to me**, and check it line by line against the four red lines it lists;
+  if any of them is hit, you may not say the job is done.
+- Also spot-check 3-5 subtitle entries: is the text really what is said in that part of the video, do the start and end
+  times fall inside a region where someone is speaking; time codes must not overlap, must not go backwards,
+  and there must be no zero-length entry.
 
-cd <repo root>\asr
-.\sub.ps1 "<my video path>" --lang <language> --out "<output dir>" --dump-asr "<output dir>\asr.json" --cpu-threads 4 --priority below --gpu-duty 0.7 --align-batch-seconds 10
+Step 8 - one single report
+- Report everything listed in WORKFLOW.md section 8: for each video the SRT path, the detected language and the number of entries;
+  the complete raw output of both scripts; the line "语音区间 N 段，字幕 M 条"; 3 spot-checked subtitle entries;
+  the actual elapsed time and VRAM usage; which alignment model you actually downloaded or added;
+  which videos failed and the raw error text; the parts you did not verify; and the output of git status --short run in the repository root.
 
-Linux / macOS (no sub.ps1, same parameters):
-
-<repo root>/asr/.venv/bin/python <repo root>/asr/transcribe.py "<my video path>" --lang <language> --out "<output dir>" --dump-asr "<output dir>/asr.json" --cpu-threads 4 --priority below --gpu-duty 0.7 --align-batch-seconds 10
-
-Also export the raw ASR result to asr.json - the verification step needs it.
-
-### Verify (always, do not just say "done")
-
-Windows:
-
-& "<repo root>\asr\.venv\Scripts\python.exe" "<repo root>\test\check_output.py" "<output dir>"
-& "<repo root>\asr\.venv\Scripts\python.exe" "<repo root>\test\measure_restart_lag.py" "<output dir>"
-
-Linux / macOS:
-
-<repo root>/asr/.venv/bin/python <repo root>/test/check_output.py "<output dir>"
-<repo root>/asr/.venv/bin/python <repo root>/test/measure_restart_lag.py "<output dir>"
-
-Both scripts read asr.json and subtitle.srt from the same directory.
-Then spot-check 3-5 cues by hand: is the text what is actually said in the video, do the start/end times fall inside speech;
-time codes must not overlap, must not go backwards, and must not have zero-length entries.
-
-### Tell me when you are done
-
-- Full path of the SRT, the detected language, number of cues
-- The 3 spot-checked cues (text + start/end)
-- The output of check_output.py and measure_restart_lag.py
-- Actual wall time and VRAM use (the numbers from nvidia-smi)
-- Anything you did not verify
+### My machine may not qualify (tell me first, then act)
+- No NVIDIA GPU, or the driver is broken: this tool is written for CUDA GPUs.
+  You may try a CPU build, but it will be too slow to be useful, so install it only if I explicitly agree.
+- Less than 20 GB of free disk space: tell me how much is missing and let me decide whether to clean up or pick another directory.
+- Python is not 3.13: try 3.13 first; if some package version will not install, copy requirements.txt to a temp directory
+  and relax that one line there - do not modify the files in the repository.
+- Not enough VRAM: first lower --align-batch-seconds to 5, and if that is still not enough use --align-device cpu,
+  and tell me first that it will be noticeably slower.
 
 ### Do not do these
-
-- Do not run several recognition jobs in parallel; do not start other heavy work while the main job runs.
-- Do not commit or upload asr/.venv/, asr/models/, asr_cache_*/, *.asr.json or logs.
-- Do not rename asr/models/large-v3-turbo/.
-- Do not write my real paths, GPU model or account details into repository files or commit messages.
-- Do not re-run when the target subtitle already exists and its timing is fine - a re-run costs a full GPU pass.
-- Do not delete things on my machine "to tidy up"; ask first.
-- If something fails, paste the raw error to me instead of silently retrying many times.
+- Between step 0 and step 4 do not download anything, do not install anything, do not open any window.
+- Do not ask me for the language (detect it yourself), do not ask me where the output goes (it is always <repo root>\out),
+  and do not ask me about other parameters.
+- Do not process the whole video just to detect the language - use only the 60-second clip.
+- Do not write your own recognition script, do not assemble the SRT yourself, do not compute time codes yourself
+  (the reason and the only allowed entry point are in WORKFLOW.md section 1).
+- Do not modify any file in the repository; if a package is missing, copy requirements to a temp directory and relax that line there.
+- Do not run several recognition jobs in parallel.
+- Do not commit or upload asr/.venv/, asr/models/, out/, asr_cache_*/, *.asr.json or logs.
+- Do not rename the directory asr/models/large-v3-turbo/.
+- Do not write my real paths, GPU model or account information into repository files or commit messages.
+- If the target subtitle already exists and its timeline is fine, do not re-run it - re-running means another full pass over the GPU, which is expensive.
+- Do not delete things on my machine "to tidy up"; ask first (the out\_probe\ directory you created yourself is the exception).
+- If something fails, paste the raw error text to me; do not silently retry many times.
 ```
 
-[`AGENTS.md`](AGENTS.md) in the repository root is the complete operating manual for the AI assistant: check the environment, install, run one video and verify, handle common errors, and what not to do (no parallel jobs, never commit models or the virtual environment, never overwrite the user's own subtitle files). The prompt above tells the assistant to read that manual first, so you do not have to care about the details.
+[`AGENTS.md`](AGENTS.md) in the repository root is the complete operating manual for the AI assistant: check the environment, install, run one video and verify, handle common errors, and what not to do (no parallel jobs, never commit models or the virtual environment, never overwrite the user's own subtitle files). [`WORKFLOW.md`](WORKFLOW.md) is the workflow manual for the processing stage: which entry point is the only one allowed, which parameters must not be touched, the hard acceptance criteria and what the report must contain. The prompt above tells the assistant to read both first, so you do not have to care about the details.
 
 ## Positioning
 
@@ -345,6 +387,7 @@ whisperx-gpu/
 ├── cleanup.ps1               cache cleanup
 ├── AGENTS.md                 operating manual for AI assistants (Chinese)
 ├── PROMPT.md                 one-click prompt to paste to an AI assistant (Chinese)
+├── WORKFLOW.md              processing-stage workflow manual for AI assistants (Chinese)
 ├── requirements.txt          pinned dependency versions
 ├── requirements-torch.txt    torch (cu128 index)
 ├── THIRD_PARTY_NOTICES.md    dependency and model licenses
