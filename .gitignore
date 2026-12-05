@@ -12,6 +12,10 @@ work*/
 *.log
 *.err
 
+# 字幕产物（scripts/run.ps1 默认写到这里）
+out/
+*.asr.json
+
 # 测试数据与媒体（test/ 只发布 *.py）
 test/*/
 *.mp4

@@ -31,6 +31,7 @@ GPU 版 WhisperX 字幕提取（独立于 Subtitle Edit 运行）
 from __future__ import annotations
 
 import argparse
+import gc
 import json as _json
 import os
 import sys
@@ -524,9 +525,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--align-batch-seconds",
         type=float,
-        default=16.0,
+        default=None,
         help="对齐时一批最多多少秒音频（默认 16）。wav2vec2-large 的注意力是 O(T²)，"
-        "一批塞太多会把显存撑爆（8GB 显卡塞 8×30 秒会直接卡死），按音频总长分批更稳。",
+        "一批塞太多会把显存撑爆（8GB 显卡塞 8×30 秒会直接卡死），按音频总长分批更稳。"
+        "注意：--align-batch 为 1 时这个参数是空操作，调它不降显存。",
     )
     p.add_argument(
         "--gpu-duty",
@@ -972,6 +974,20 @@ def main() -> int:
                 )
                 print(f"[dump] ASR 原始结果已写入 {dump_path}")
 
+            # 识别模型常驻显存（约 2.8 GB）。对齐阶段还要再吃 3 GB 以上，
+            # 8 GB 卡上两者叠在一起会把显存顶到 7.7 GB，触发 WDDM 换页：
+            # GPU 前向从 0.03 秒变成 200 秒以上，整批卡死（实测 11 分钟没有 SRT）。
+            # 所以对齐之前先把识别模型放掉 —— 下一支视频要再识别时重新加载就行。
+            if not args.no_align and asr_model is not None and align_device.startswith("cuda"):
+                asr_model = None
+                tokenizer = None
+                gc.collect()
+                try:
+                    torch.cuda.empty_cache()
+                except Exception:
+                    pass
+                print("[mem] 识别模型已从显存释放，显存交给对齐阶段")
+
             # ---- 5) 词级对齐 ----
             words: list[dict] = []
             if not args.no_align:
@@ -1019,6 +1035,17 @@ def main() -> int:
                     pad=args.align_pad,
                 )
                 t_al = time.time()
+                # --align-batch-seconds 只在 --align-batch > 1 时才有意义。
+                # 显式给了却没效果的时候直接说清楚，别让人以为降显存成功了。
+                align_batch_seconds = args.align_batch_seconds
+                if align_batch_seconds is None:
+                    align_batch_seconds = 16.0
+                elif args.align_batch <= 1:
+                    print(
+                        f"[warn] --align-batch-seconds {align_batch_seconds:g} 在 "
+                        f"--align-batch {args.align_batch} 下是空操作，没有作用。"
+                        "要降显存请用两趟跑法，或缩短 --clip-max。"
+                    )
                 words = align_windows(
                     windows,
                     amodel,
@@ -1026,7 +1053,7 @@ def main() -> int:
                     audio,
                     device=align_device,
                     batch_size=args.align_batch,
-                    max_batch_seconds=args.align_batch_seconds,
+                    max_batch_seconds=align_batch_seconds,
                     throttle=throttle.sleep,
                 )
                 t_align = time.time() - t_al

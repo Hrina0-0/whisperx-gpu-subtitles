@@ -136,6 +136,9 @@ def load_align_model(lang: str, device: str, model_dir: Path | None = None):
     model = model.to(device).eval()
     if str(device).startswith("cuda"):
         torch.cuda.synchronize()
+        # 记下「模型权重已经占住」的基线：之后清缓存的判断按「比基线多涨多少」来算，
+        # 跟显卡型号、模型大小无关。
+        _release_base[0] = torch.cuda.memory_reserved() // (1024 * 1024)
     t3 = time.time()
 
     vocab = processor.tokenizer.get_vocab()
@@ -251,9 +254,26 @@ def _valid_frames(n_samples: int, feat_extract_norm: str = "group") -> int:
 _RELEASE_EVERY = 8
 _release_counter = [0]
 
+# 模型上卡之后，允许缓存块比基线多涨多少（MiB）。超过就立刻把缓存块还给驱动。
+#
+# 为什么不能只按窗口数清：对齐窗口长度各不相同 → 每种长度都会在 PyTorch 的
+# caching allocator 里留一块显存，而且只涨不跌。实测一支 25 分钟视频的对齐阶段，
+# 整卡峰值能到 6GB（8GB 的卡只剩 2GB 余量，再长一点的视频就会触发 WDDM 换页，
+# 前向从 0.03 秒变成 200 秒以上，整批卡死）。
+#
+# 旧写法是「每 8 个窗口清一次」，清得太晚：这一轮刚好攒够 8 种尺寸的缓存块
+# 才清，峰值已经冲上去了（实测整卡峰值 6,102 MiB）。改成看真实占用，
+# 超过「基线 + 余量」就清，峰值被按住（实测降到 2,998 MiB，产物逐字节相同，
+# 对齐耗时 23.9 秒 → 21.0 秒）。
+#
+# 用相对基线而不是绝对值：wav2vec2-large 的权重本身就占约 1.3GB reserved，
+# 绝对阈值在不同显卡/模型上含义完全不同。
+_RELEASE_HEADROOM_MIB = int(os.environ.get("WHISPERX_ALIGN_HEADROOM_MIB", "300"))
+_release_base = [0]
+
 
 def _release_cache() -> None:
-    """把显存缓存块还给驱动（每 ``_RELEASE_EVERY`` 个窗口一次）。
+    """把显存缓存块还给驱动（占用超阈值时立刻清，否则每 ``_RELEASE_EVERY`` 个窗口清一次）。
 
     对齐窗口长度各不相同 → PyTorch 的 caching allocator 会为每种尺寸各留一块
     显存，而且只涨不跌。几十个 30 秒的长窗口就能把 8GB 显存占满（实测
@@ -265,7 +285,16 @@ def _release_cache() -> None:
     if not torch.cuda.is_available():
         return
     _release_counter[0] += 1
-    if _release_counter[0] % _RELEASE_EVERY:
+    over = False
+    if _release_base[0]:
+        # 只有在 GPU 上跑、并且已经记下基线时才用阈值判断
+        # （基线是 0 说明这次没走 GPU，用旧的按窗口数清更保险）。
+        try:
+            reserved_mib = torch.cuda.memory_reserved() // (1024 * 1024)
+            over = (reserved_mib - _release_base[0]) > _RELEASE_HEADROOM_MIB
+        except Exception:  # noqa: BLE001 - 取不到占用就按老规矩走
+            over = False
+    if not over and _release_counter[0] % _RELEASE_EVERY:
         return
     try:
         torch.cuda.empty_cache()

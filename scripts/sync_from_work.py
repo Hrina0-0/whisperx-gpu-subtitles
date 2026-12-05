@@ -18,6 +18,19 @@ Usage:
   download path, the AI assistant instructions and the scrubbed hardware
   details, so they are deliberately kept out of the whitelist and are never
   overwritten by a sync.
+
+NOTE (2026-12)
+    The publish repository now carries two engine fixes that are NOT yet in the
+    working copy:
+      * asr/aligner.py    - the alignment cache is now released as soon as it
+                            grows more than 300 MiB above the model baseline
+                            (was: every 8 windows, which was too late and let
+                            the whole-card peak reach 6 GB on an 8 GB card).
+      * asr/transcribe.py - the recognition model is released from VRAM before
+                            alignment starts.
+    Both files are in ASR_FILES, so a sync copies the WORKING COPY versions
+    over them and silently reverts those fixes. Back-port them to the working
+    copy first, or drop the two files from ASR_FILES.
 """
 from __future__ import annotations
 

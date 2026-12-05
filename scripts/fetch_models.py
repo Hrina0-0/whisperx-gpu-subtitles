@@ -6,6 +6,7 @@ Run this once before the first transcription:
 
     python scripts/fetch_models.py --lang ja,zh,en,ko
     python scripts/fetch_models.py --asr-only
+    python scripts/fetch_models.py --lang ja --align-only
     python scripts/fetch_models.py --list
     python scripts/fetch_models.py --lang zh --endpoint https://hf-mirror.com
 
@@ -71,6 +72,19 @@ REPO_OVERRIDES = {
 
 DEFAULT_LANGS = "ja,zh,en,ko"
 
+# --- chunked download of the big weight files -------------------------------
+# The weights are big (1.2 - 1.6 GB).  Over a single long-lived HTTP connection
+# they sometimes stall half way through: the socket stays open, the file stops
+# growing and the process waits forever (observed with a 1.5 GB model.bin).  So
+# every big file is fetched in chunks, each chunk over its own connection, and a
+# stalled chunk is retried instead of hanging the whole download.
+CHUNK_SIZE = 32 * 1024 * 1024      # 32 MB per request
+CHUNK_RETRIES = 5                 # retries per chunk before giving up
+CONNECT_TIMEOUT = 30              # seconds
+READ_TIMEOUT = 30                 # seconds without a byte -> retry the chunk
+LARGE_FILE_MIN = 64 * 1024 * 1024  # files below this are not chunked
+BIG_FILE_CANDIDATES = ("model.bin", "model.safetensors", "pytorch_model.bin")
+
 
 def read_align_map() -> dict:
     """Read DEFAULT_ALIGN_MODEL_NAMES from asr/aligner.py without importing it.
@@ -94,9 +108,13 @@ def read_align_map() -> dict:
     raise SystemExit("[error] DEFAULT_ALIGN_MODEL_NAMES not found in %s" % ALIGNER)
 
 
-def plan(langs: list[str]) -> list[tuple[str, str, str, str, str]]:
+def plan(langs: list[str], want_asr: bool = True, want_align: bool = True) -> list[tuple[str, str, str, str, str]]:
     """Return [(kind, lang, repo, dir_name, marker)] for the requested languages."""
-    items = [("asr", "-", ASR_REPO, ASR_DIR, ASR_MARKER)]
+    items: list[tuple[str, str, str, str, str]] = []
+    if want_asr:
+        items.append(("asr", "-", ASR_REPO, ASR_DIR, ASR_MARKER))
+    if not want_align:
+        return items
     amap = read_align_map()
     for lang in langs:
         name = amap.get(lang)
@@ -140,6 +158,114 @@ def ignore_patterns(repo: str) -> list[str]:
     return ignore
 
 
+def hf_file_url(repo: str, filename: str) -> str:
+    """Download URL of one file inside a repo, honouring HF_ENDPOINT.
+
+    huggingface_hub is imported lazily: constants.ENDPOINT is read at import
+    time, so the endpoint has to be in the environment before the import.
+    """
+    from huggingface_hub import hf_hub_url
+
+    return hf_hub_url(repo_id=repo, filename=filename)
+
+
+def remote_size(url: str) -> int | None:
+    """Size of a remote file in bytes, or None when it cannot be determined."""
+    try:
+        import requests
+
+        r = requests.get(
+            url,
+            headers={"Range": "bytes=0-0"},
+            stream=True,
+            timeout=(CONNECT_TIMEOUT, READ_TIMEOUT),
+            allow_redirects=True,
+        )
+        try:
+            if r.status_code == 404:
+                return None
+            rng = r.headers.get("Content-Range", "")
+            if "/" in rng:
+                tail = rng.rsplit("/", 1)[1].strip()
+                if tail.isdigit():
+                    return int(tail)
+            length = r.headers.get("Content-Length")
+            if r.status_code == 200 and length and length.isdigit():
+                return int(length)
+        finally:
+            r.close()
+    except Exception as exc:
+        print("[warn] could not ask %s for its size (%s)" % (url, exc), file=sys.stderr)
+    return None
+
+
+def _fetch_range(url: str, fh, end: int) -> None:
+    """Append bytes [fh.tell(), end] of the remote file to fh."""
+    import requests
+
+    start = fh.tell()
+    with requests.get(
+        url,
+        headers={"Range": "bytes=%d-%d" % (start, end)},
+        stream=True,
+        timeout=(CONNECT_TIMEOUT, READ_TIMEOUT),
+        allow_redirects=True,
+    ) as r:
+        if r.status_code == 200 and start > 0:
+            # the server ignored the Range header -> writing it here would
+            # corrupt the file
+            raise IOError("server ignored the Range header (HTTP 200)")
+        r.raise_for_status()
+        for block in r.iter_content(chunk_size=1024 * 1024):
+            if block:
+                fh.write(block)
+
+
+def download_big_file(repo: str, filename: str, dest: Path, total: int) -> None:
+    """Download one big file chunk by chunk, resuming an unfinished .part file."""
+    import time
+
+    url = hf_file_url(repo, filename)
+    part = dest.with_name(dest.name + ".part")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    have = part.stat().st_size if part.is_file() else 0
+    if have > total:
+        part.unlink()
+        have = 0
+    print("[get ] %s (%d MB, chunked)" % (filename, total // (1024 * 1024)))
+    with open(part, "r+b" if part.is_file() else "wb") as fh:
+        fh.truncate(have)
+        fh.seek(have)
+        while fh.tell() < total:
+            end = min(fh.tell() + CHUNK_SIZE, total) - 1
+            attempt = 0
+            while fh.tell() <= end:
+                attempt += 1
+                try:
+                    _fetch_range(url, fh, end)
+                    break
+                except Exception as exc:
+                    if attempt >= CHUNK_RETRIES:
+                        raise SystemExit(
+                            "[error] %s: chunk at %d failed %d times (%s)"
+                            % (filename, fh.tell(), attempt, exc)
+                        )
+                    wait = min(2 * attempt, 10)
+                    print(
+                        "[retry] %s at %d MB (%s); retry %d/%d in %ds"
+                        % (filename, fh.tell() // (1024 * 1024), exc, attempt,
+                           CHUNK_RETRIES, wait),
+                        file=sys.stderr,
+                    )
+                    time.sleep(wait)
+            print("[get ] %s %d/%d MB" % (filename, fh.tell() // (1024 * 1024),
+                                         total // (1024 * 1024)))
+    got = part.stat().st_size
+    if got != total:
+        raise SystemExit("[error] %s: got %d bytes, expected %d" % (filename, got, total))
+    part.replace(dest)
+
+
 def ensure(repo: str, target: Path, marker: str, force: bool) -> None:
     rel = target.relative_to(ROOT).as_posix()
     if target.is_dir() and (target / marker).exists() and not force:
@@ -153,8 +279,34 @@ def ensure(repo: str, target: Path, marker: str, force: bool) -> None:
             "[error] huggingface_hub is not installed; run: pip install -r requirements.txt"
         )
     target.mkdir(parents=True, exist_ok=True)
+    ignore = ignore_patterns(repo)
+
+    # The big weights come first, chunk by chunk: a stalled single connection
+    # would otherwise hang the whole install.
+    done = []
+    for name in BIG_FILE_CANDIDATES:
+        if any(name == pat for pat in ignore):
+            continue
+        dest = target / name
+        if dest.is_file() and dest.stat().st_size > 0:
+            continue
+        size = remote_size(hf_file_url(repo, name))
+        if not size or size < LARGE_FILE_MIN:
+            continue
+        try:
+            download_big_file(repo, name, dest, size)
+            done.append(name)
+        except SystemExit:
+            raise
+        except Exception as exc:
+            print(
+                "[warn] chunked download of %s failed (%s); the standard "
+                "downloader takes over" % (name, exc),
+                file=sys.stderr,
+            )
+
     snapshot_download(repo_id=repo, local_dir=str(target),
-                      ignore_patterns=ignore_patterns(repo))
+                      ignore_patterns=ignore + done)
     if not (target / marker).exists():
         raise SystemExit("[error] %s missing after downloading %s" % (marker, repo))
 
@@ -168,6 +320,9 @@ def main() -> int:
                     help="comma separated languages for alignment models (default: %s)" % DEFAULT_LANGS)
     ap.add_argument("--asr-only", action="store_true",
                     help="download only the Whisper large-v3-turbo CT2 model")
+    ap.add_argument("--align-only", action="store_true",
+                    help="download only the alignment model(s) of --lang "
+                         "(the ASR model is assumed to be there already)")
     ap.add_argument("--list", action="store_true",
                     help="print what would be downloaded and exit")
     ap.add_argument("--force", action="store_true",
@@ -180,7 +335,7 @@ def main() -> int:
         os.environ["HF_ENDPOINT"] = args.endpoint
 
     langs = [] if args.asr_only else [s.strip() for s in args.lang.split(",") if s.strip()]
-    items = plan(langs)
+    items = plan(langs, want_asr=not args.align_only, want_align=not args.asr_only)
 
     if args.list:
         for kind, lang, repo, dir_name, _marker in items:

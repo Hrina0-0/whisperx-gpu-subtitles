@@ -10,6 +10,10 @@
 
 用法：
     .\\.venv\\Scripts\\python.exe test\\measure_restart_lag.py test\\baseline_vocaloid
+
+退出码（2025-12 起不再永远是 0）：
+    0 = 没有「滞后超过 1 秒」的重新起句点；1 = 有；2 = 文件读不了。
+    「识别不出内容」的起句点不计入滞后统计（伴奏被当成语音，不是时间轴的问题）。
 """
 
 from __future__ import annotations
@@ -27,6 +31,9 @@ for _stream in (sys.stdout, sys.stderr):
         pass
 
 TS = re.compile(r"(\d{2}):(\d{2}):(\d{2}),(\d{3}) --> (\d{2}):(\d{2}):(\d{2}),(\d{3})")
+
+# 滞后的硬红线（秒）
+LAG_LIMIT = 1.0
 
 
 def parse_ts(m, i):
@@ -54,13 +61,18 @@ def main() -> int:
     ap.add_argument("--min-gap", type=float, default=1.0)
     ap.add_argument("--asr", default="asr.json", help="ASR 结果文件名（默认 asr.json）")
     ap.add_argument("--srt", default="subtitle.srt", help="字幕文件名（默认 subtitle.srt）")
+    ap.add_argument("--json", action="store_true", help="多打一行 [json] {...}")
     args = ap.parse_args()
 
     d = Path(args.dir)
-    blob = json.loads((d / args.asr).read_text(encoding="utf-8"))
+    try:
+        blob = json.loads((d / args.asr).read_text(encoding="utf-8"))
+        cues = read_srt(d / args.srt)
+    except (OSError, ValueError) as exc:
+        print(f"[lag] 读不了 {d / args.asr} 或 {d / args.srt}：{exc}", file=sys.stderr)
+        return 2
     iv = sorted((float(a), float(b)) for a, b in blob["speech_intervals"])
     segs = blob.get("segments") or []
-    cues = read_srt(d / args.srt)
 
     print(f"[lag] 语音区间 {len(iv)} 段，字幕 {len(cues)} 条")
     print(f"[lag] 字幕覆盖 {cues[0][0]:.2f} -> {cues[-1][1]:.2f}")
@@ -110,7 +122,26 @@ def main() -> int:
     if missing:
         print(f"\n[lag] 另有 {len(missing)} 处重新起句**识别不出内容**"
               "（伴奏/演示音乐被当成语音，不是时间轴的问题）")
-    return 0
+
+    over = sum(1 for x in lags if x[0] > LAG_LIMIT)
+    if over:
+        print(f"[lag] 体检结论：有红线未通过（{over} 处重新起句滞后超过 {LAG_LIMIT:.0f} 秒）")
+    else:
+        print("[lag] 体检结论：通过")
+
+    if args.json:
+        print("[json] " + json.dumps({
+            "intervals": len(iv),
+            "cues": len(cues),
+            "restarts": len(restarts),
+            "lag_median": (sorted(x[0] for x in lags)[len(lags) // 2] if lags else None),
+            "lag_max": (max(x[0] for x in lags) if lags else None),
+            "lag_over_1s": over,
+            "lag_over_2s": sum(1 for x in lags if x[0] > 2),
+            "empty_restarts": len(missing),
+            "ok": over == 0,
+        }, ensure_ascii=False))
+    return 1 if over else 0
 
 
 if __name__ == "__main__":
