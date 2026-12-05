@@ -94,7 +94,7 @@ For the concrete steps, follow WORKFLOW.md in the repository (the workflow manua
 | Line breaking | Merge short lines / Split long lines / Auto-balance / Beautify time codes / CPS column (based on text and time codes) | On word-level timestamps, per language (CJK words are not split in the middle, fragments merge by particle direction, no gap while someone is speaking) |
 | Manual polish | Strong: waveform view, bookmarks, Multiple Replace rules can be saved | No UI; relies on cross-checking with an independent engine + a word-level rule table (zero timestamp movement) + cached diff regression |
 | Formats / OCR / translation | 380+ formats, several OCR engines, several translation backends | srt / vtt / txt / tsv / json / aud only, no OCR, no translation |
-| Cross-platform | Windows / macOS / Linux, complete | the `asr/` core is cross-platform; `sub.ps1` / `cleanup.ps1` / `scripts/setup_env.ps1` are Windows only |
+| Cross-platform | Windows / macOS / Linux, complete | the `asr/` core is cross-platform; `sub.ps1` / `cleanup.ps1` / `scripts/setup_env.ps1` / `scripts/run.ps1` are Windows only; on Linux / macOS use `scripts/setup_env.sh` and `python3 scripts/run.py` |
 
 Note: the WhisperX bundled with Subtitle Edit is a CPU-only package (`asr/README.md` records what we observed: adding `--device cuda` fails in the VAD stage with `Torch not compiled with CUDA enabled`); this project runs the same WhisperX code with CUDA torch directly on the GPU.
 

@@ -106,7 +106,7 @@
 | 断句排版 | Merge short lines / Split long lines / Auto-balance / Beautify time codes / CPS 列（基于文本与时间码） | 在词级时间戳上按语种做（汉字词不从中间切、碎片按助词决定并入方向、说话时不断档） |
 | 人工精修 | 强：波形可视化、书签、Multiple Replace 规则可存盘 | 无界面；靠独立引擎交叉取证 + 词级规则表（时间戳零移动）+ 缓存 diff 回归 |
 | 格式 / OCR / 翻译 | 380+ 格式、多种 OCR 引擎、多种翻译后端 | 只有 srt / vtt / txt / tsv / json / aud，无 OCR、无翻译 |
-| 跨平台 | Windows / macOS / Linux 完整 | `asr/` 核心跨平台，`sub.ps1` / `cleanup.ps1` / `scripts/setup_env.ps1` 仅 Windows |
+| 跨平台 | Windows / macOS / Linux 完整 | `asr/` 核心跨平台，`sub.ps1` / `cleanup.ps1` / `scripts/setup_env.ps1` / `scripts/run.ps1` 仅 Windows；Linux / macOS 用 `scripts/setup_env.sh` + `python3 scripts/run.py` |
 
 注：Subtitle Edit 内置的 WhisperX 是 CPU-only 打包版（`asr/README.md` 开头记了实测现象：加 `--device cuda` 会在 VAD 阶段报 `Torch not compiled with CUDA enabled`）；本项目用同一套 WhisperX 代码 + CUDA 版 torch 直接跑显卡。
 
@@ -179,7 +179,7 @@ asr/.venv/bin/python scripts/fetch_models.py --lang ja,zh,en,ko
 | 显卡 | NVIDIA，显存 ≥ 8GB，CUDA 12.x | 识别和对齐都在 GPU 上跑。`scripts/run.ps1` 默认走**两趟跑法**（先 `--no-align` 只识别，再 `--use-asr-dir` 只对齐），8GB 的卡上实测整卡峰值约 3.1GB、一趟也能跑通。显存更小：把对齐放到 CPU（实测 13 分钟都没跑完，只当最后手段）。`--align-batch-seconds` 在默认 `--align-batch 1` 下是空操作，调它不会降显存 |
 | 内存 | 建议 16GB 以上 | 更低的配置没有测过 |
 | 磁盘 | 空闲 ≥ 25GB | venv 约 8.0GB、识别模型约 1.5GB、每种语言的对齐模型 0.35–1.2GB；四种语言全下合计约 13.5GB，明细见上面的「空间占用」 |
-| 系统 | Windows 10 / 11 | `asr/` 核心跨平台，但 `asr/sub.ps1`、`cleanup.ps1`、`scripts/setup_env.ps1` 只在 Windows 能跑；Linux / macOS 要手动建 venv 并直接调 `asr/transcribe.py` |
+| 系统 | Windows 10 / 11 | `asr/` 核心跨平台，但 `asr/sub.ps1`、`cleanup.ps1`、`scripts/setup_env.ps1`、`scripts/run.ps1` 只在 Windows 能跑；Linux / macOS 用 `scripts/setup_env.sh` 和 `python3 scripts/run.py` |
 | Python | 3.13（实测） | 3.11 / 3.12 没有测过；装不上就放宽 `requirements.txt` 里对应那一行 |
 
 运行时占用（数字来自作者在 8GB 显存档机器上的自测，换硬件会变，仅供参考）：
